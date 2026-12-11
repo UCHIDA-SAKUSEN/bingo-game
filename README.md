@@ -10,7 +10,9 @@
 ## 構成
 
 - フロント: React + Vite (`src/client`)
-- サーバー: Hono (`src/server`)。開発中は `@hono/vite-dev-server` で `/api/*` を処理、本番は `@hono/node-server` が `dist/` も配信
+- サーバー: Hono (`src/server`)。開発中は `@hono/vite-dev-server` で `/api/*` を処理
+- 本番: Cloudflare Workers (https://bingo.ryosk7.com)。`dist/` は Workers Assets が配信し、`/api/*` だけ Hono (`src/worker.ts`) が処理。設定は `wrangler.jsonc`
+- Node で動かす場合は `npm start`(`@hono/node-server` が `dist/` も配信)
 
 ## 使い方
 
@@ -18,5 +20,6 @@
 npm install
 npm run dev      # 開発サーバー http://localhost:5173
 npm run build    # 型チェック + dist/ に出力
-npm start        # 本番サーバー http://localhost:3000 (PORT で変更可)
+npm run deploy   # ビルドして Cloudflare にデプロイ (要 npx wrangler login)
+npm start        # Node で本番ビルドを配信 http://localhost:3000 (PORT で変更可)
 ```
