@@ -1,0 +1,134 @@
+/* VOICE: 会場がわっと沸く瞬間のための抽選機。ためて、ためて、ドン
+   IDEA: 電飾つきの抽選マシン。回るほど光と音が速くなり、決定で爆発する
+   PICTURE: 中央の大きなボール(列ごとの色)と、それを囲む走る電飾
+   COLOUR and TYPE: 深紅の筐体と金の縁、夜の会場の暗さ / Dela Gothic One + M PLUS Rounded 1c
+   LAYOUT: 左に抽選機(sticky)、右に最近の数字と75個のボード。狭い画面は縦積み */
+:root{color-scheme:dark;
+  --bg:#1a0610;--red:#d7102f;--red2:#7c0019;--gold:#ffd23f;--gold2:#b8860b;
+  --ink:#fff6e6;--mute:#d9b9a6;--paper:#fffaf0;--pink:#ff2d78;
+  --B:#2f7bff;--I:#ff2d55;--N:#8b93a3;--G:#21c55d;--O:#ff8a00}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(ellipse at 50% -10%,#5a0a26 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);
+  font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,.start,.call,.stat b,.ball,.ov-title,.ov-sub,.chip b{font-family:"Dela Gothic One","M PLUS Rounded 1c",sans-serif;font-weight:400}
+h2{font-size:20px;margin:0 0 10px;line-height:1.2}
+button{font:inherit;font-size:15px;font-weight:800;min-height:44px;padding:0 14px;border-radius:12px;cursor:pointer;
+  color:var(--ink);background:linear-gradient(#4a1428,#2b0a18);border:2px solid #6e2a40}
+button.on{background:linear-gradient(var(--gold),#e0a800);color:#2a1400;border-color:#fff2b0}
+button.danger{background:var(--pink);border-color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.muted{color:var(--mute);font-size:14px}
+.app{max-width:1280px;margin:0 auto;padding:16px max(3vw,14px) 48px;transition:background-color .3s}
+
+/* ヘッダー */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
+.logo{margin:0;font-size:clamp(40px,7vw,60px);line-height:1;letter-spacing:.04em;
+  background:linear-gradient(90deg,#ff2d55,#ff8a00,#ffd60a,#21c55d,#2f7bff,#bf5af2,#ff2d55);background-size:200%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:slide 4s linear infinite;
+  filter:drop-shadow(0 3px 0 var(--red2)) drop-shadow(0 0 14px rgb(255 210 63/.35))}
+@keyframes slide{to{background-position:200% 0}}
+.stats{display:flex;gap:8px}
+.stat{background:#120308;border:2px solid #5b1a30;border-radius:12px;padding:4px 14px;text-align:right}
+.stat .k{display:block;font-size:13px;color:var(--mute);text-align:left}
+.stat b{font-size:26px;color:var(--gold);text-shadow:0 0 10px rgb(255 190 0/.5);white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat b small{font-size:14px;color:var(--mute);font-family:"M PLUS Rounded 1c"}
+
+.layout{display:grid;gap:24px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:980px){.layout{grid-template-columns:minmax(0,480px) minmax(0,1fr);align-items:start}.machine{position:sticky;top:12px}}
+
+/* 抽選機 */
+.machine{position:relative;border-radius:28px;padding:44px 20px 22px;
+  background:linear-gradient(160deg,#ff3b52 0,var(--red) 30%,var(--red2) 100%);
+  border:4px solid var(--gold);box-shadow:0 0 0 4px var(--gold2),0 18px 40px rgb(0 0 0/.6),inset 0 2px 0 rgb(255 255 255/.4)}
+.ph-spin .machine,.ph-tense .machine{box-shadow:0 0 0 4px var(--gold2),0 18px 40px rgb(0 0 0/.6),0 0 calc(var(--heat) * 70px) rgb(255 200 60/.7)}
+.machine.alarm{animation:alarm .25s steps(2) 8}
+@keyframes alarm{50%{box-shadow:0 0 0 4px #fff,0 0 60px 12px rgb(255 0 60/.95);filter:brightness(1.2)}}
+.bulbs{position:absolute;inset:12px 20px auto;display:flex;justify-content:space-between}
+.bulbs i{width:12px;height:12px;border-radius:50%;background:#ffe9a0;box-shadow:0 0 8px #ffd23f;
+  animation:chase 1.6s infinite;animation-delay:calc(var(--i) * -.09s)}
+.ph-spin .bulbs i{animation:rainbow .35s infinite;animation-delay:calc(var(--i) * -.03s)}
+.ph-tense .bulbs i{background:#fff;box-shadow:0 0 14px #fff;animation:chase .16s infinite}
+.alarm .bulbs i{background:#ff3355;box-shadow:0 0 10px #ff0033;animation:chase .2s infinite}
+@keyframes chase{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes rainbow{0%{background:#ff2d55;box-shadow:0 0 10px #ff2d55}33%{background:#ffd60a;box-shadow:0 0 10px #ffd60a}66%{background:#2f7bff;box-shadow:0 0 10px #2f7bff}100%{background:#ff2d55}}
+
+.window{position:relative;aspect-ratio:1/0.8;border-radius:22px;background:radial-gradient(circle at 50% 45%,#3a0a1c,#0d0206 70%);
+  box-shadow:inset 0 4px 18px #000,0 0 0 3px #3a0010;display:grid;place-items:center;overflow:hidden}
+.ph-tense .window{background:radial-gradient(circle at 50% 45%,#22040e,#050102 70%)}
+/* ボール */
+.ball{--c:#555;width:min(78%,300px);aspect-ratio:1;border-radius:50%;display:grid;place-content:center;justify-items:center;
+  background:radial-gradient(circle at 32% 26%,#fff 0 6%,color-mix(in srgb,var(--c),#fff 35%) 18%,var(--c) 55%,color-mix(in srgb,var(--c),#000 45%) 100%);
+  box-shadow:0 20px 30px rgb(0 0 0/.55);position:relative}
+.ball::before{content:"";position:absolute;inset:22%;border-radius:50%;background:#fffaf0;box-shadow:inset 0 -4px 10px rgb(0 0 0/.15)}
+.ball>span{position:relative;color:#1b0a10;line-height:1}
+.ball .bl{font-size:clamp(20px,5vw,32px);color:var(--c)}
+.ball .bn{font-size:clamp(48px,12vw,84px);font-variant-numeric:tabular-nums}
+.ball .bn.q{color:#9a8a80}
+.ball.L-B{--c:var(--B)}.ball.L-I{--c:var(--I)}.ball.L-N{--c:var(--N)}.ball.L-G{--c:var(--G)}.ball.L-O{--c:var(--O)}
+.ph-spin .ball{animation:jitter .1s infinite}
+.ph-tense .ball{animation:jitter .07s infinite;filter:brightness(.85)}
+@keyframes jitter{25%{transform:translate(-2px,1px) rotate(-1deg)}75%{transform:translate(2px,-1px) rotate(1deg)}}
+.ball.hit{animation:slam .55s cubic-bezier(.2,1.7,.35,1)}
+@keyframes slam{0%{transform:scale(2.4);opacity:0}60%{opacity:1}100%{transform:none}}
+.ring{position:absolute;left:50%;top:50%;width:60%;aspect-ratio:1;border-radius:50%;border:8px solid var(--gold);
+  transform:translate(-50%,-50%) scale(.5);opacity:0;animation:ring .9s ease-out}
+@keyframes ring{0%{opacity:1}100%{transform:translate(-50%,-50%) scale(2.2);opacity:0;border-width:1px}}
+.flash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0}
+.ph-reveal .flash{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:.95}100%{opacity:0}}
+.meter{height:8px;margin:14px 4px 0;border-radius:99px;background:rgb(0 0 0/.35);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffd60a,#ff8a00,#ff2d55);box-shadow:0 0 10px #ffd60a}
+
+.start{display:block;width:100%;margin-top:14px;min-height:80px;font-size:36px;letter-spacing:.06em;color:#3a1c00;border-radius:999px;
+  background:radial-gradient(circle at 50% 30%,#fff6b8,var(--gold) 45%,#d48a00);border:3px solid #fff2b0;
+  box-shadow:0 6px 0 #8a5a00,0 0 24px rgb(255 210 63/.6);transition:transform .06s}
+.start:not(:disabled){animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 6px 0 #8a5a00,0 0 40px rgb(255 210 63/.95)}}
+.start:active:not(:disabled){transform:translateY(5px);box-shadow:0 1px 0 #8a5a00}
+.start:disabled{opacity:.75}
+.start.small{display:inline-block;width:auto;min-height:56px;font-size:22px;padding:0 32px;margin-top:8px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ctrl button{flex:1 1 auto}
+.call{min-height:56px;font-size:22px;color:#fff;border:2px solid #fff4}
+.call.reach{background:linear-gradient(#ff9a3c,#e05a00)}
+.call.bingo{background:linear-gradient(#ff5a9a,#d0105a)}
+
+/* 最近の数字・ボード */
+.side{display:grid;gap:10px;align-content:start}
+.side h2+*{margin-bottom:14px}
+.recent{display:flex;gap:8px;flex-wrap:wrap;min-height:64px;align-items:center}
+.chip{--c:#555;display:inline-flex;align-items:baseline;gap:4px;padding:6px 14px;border-radius:99px;background:var(--c);color:#fff;font-weight:800;font-size:14px}
+.chip b{font-size:24px;line-height:1.1}
+.chip.latest{box-shadow:0 0 0 3px var(--gold),0 0 18px var(--gold);transform:scale(1.1);margin-right:6px}
+.chip.L-B,.bc.L-B{--c:var(--B)}.chip.L-I,.bc.L-I{--c:var(--I)}.chip.L-N,.bc.L-N{--c:var(--N)}.chip.L-G,.bc.L-G{--c:var(--G)}.chip.L-O,.bc.L-O{--c:var(--O)}
+.board{display:grid;gap:6px;background:#120308;border-radius:16px;padding:12px;border:2px solid #5b1a30}
+.brow{display:grid;grid-template-columns:34px repeat(15,minmax(0,1fr));gap:4px}
+.bh{display:grid;place-items:center;border-radius:8px;color:#fff;font-family:"Dela Gothic One";font-size:17px}
+.bh.L-B{background:var(--B)}.bh.L-I{background:var(--I)}.bh.L-N{background:var(--N)}.bh.L-G{background:var(--G)}.bh.L-O{background:var(--O)}
+.bc{aspect-ratio:1;display:grid;place-items:center;border-radius:50%;font-size:clamp(12px,1.3vw,17px);color:#7a5a66;background:#24080f;font-variant-numeric:tabular-nums}
+.bc.on{color:#fff;font-weight:800;background:var(--c);box-shadow:0 0 8px var(--c)}
+.bc.last{outline:3px solid var(--gold);outline-offset:1px;animation:slam .5s cubic-bezier(.2,1.7,.35,1)}
+
+/* ビンゴのお祝い */
+.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgb(10 0 4/.72);animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.ov-box{width:min(100%,480px);text-align:center;border-radius:24px;padding:28px 22px;background:linear-gradient(160deg,var(--red),var(--red2));
+  border:4px solid var(--gold);box-shadow:0 0 0 4px var(--gold2),0 0 80px rgb(255 210 63/.6);animation:slam .5s cubic-bezier(.2,1.7,.35,1)}
+.ov-box p{margin:0 0 10px}
+.ov-title{font-size:clamp(64px,17vw,104px);line-height:1;background:linear-gradient(90deg,#ff2d55,#ff8a00,#ffd60a,#21c55d,#2f7bff,#bf5af2,#ff2d55);
+  background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:slide 1s linear infinite;filter:drop-shadow(0 4px 0 #3a0010)}
+.ov-sub{font-size:32px;margin:6px 0 4px!important;color:var(--gold)}
+canvas.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30}
+
+@media(max-width:600px){
+  .brow{grid-template-columns:22px repeat(15,minmax(0,1fr));gap:2px}
+  .bh{font-size:13px}.bc{font-size:11px}
+  .board{padding:8px}
+  .machine{padding:40px 14px 18px}
+  .start{min-height:68px;font-size:30px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
