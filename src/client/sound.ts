@@ -49,7 +49,7 @@ class Sound {
   setSe(on: boolean) {
     this.seOn = on
     if (this.ctx) this.se.gain.value = on ? 1 : 0
-    if (!on && 'speechSynthesis' in window) speechSynthesis.cancel()
+    if (!on) this.stopSpeech()
   }
   setBgm(on: boolean) {
     this.bgmOn = on
@@ -186,18 +186,94 @@ class Sound {
     this.hiss(s + 2.25, 1.8, 0.4, 5000, 'highpass', this.se)
   }
 
-  say(text: string) {
-    if (!this.seOn || !('speechSynthesis' in window)) return
-    try {
-      speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(text)
-      u.lang = 'ja-JP'
-      u.rate = 1.05
-      u.pitch = 1.2
-      speechSynthesis.speak(u)
-    } catch {
-      /* 読み上げ非対応 */
+  // ---- 読み上げ ----
+  /** 再生中の発話。参照を持っておかないと Chrome で途中で消えることがある */
+  private queue: SpeechSynthesisUtterance[] = []
+  private sayTimer: number | undefined
+  private duckTimer: number | undefined
+  private onDone: (() => void) | null = null
+
+  /** 日本語の声を選ぶ(端末に入っているもの優先)。見つからなければ lang 任せ */
+  private jaVoice() {
+    const vs = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith('ja'))
+    return vs.find((v) => v.localService && /Kyoko|O-ren|Otoya|Haruka|Ayumi|Nanami/.test(v.name))
+      ?? vs.find((v) => v.localService) ?? vs[0] ?? null
+  }
+
+  /** 声が埋もれないよう、話している間だけ効果音とBGMを下げる */
+  private duck(on: boolean) {
+    clearTimeout(this.duckTimer)
+    if (!this.ctx) return
+    const t = this.now
+    this.se.gain.setTargetAtTime(this.seOn ? (on ? 0.3 : 1) : 0, t, 0.08)
+    this.bgm.gain.setTargetAtTime(on ? 0.08 : 0.3, t, 0.08)
+    // end イベントが来ない環境のための保険
+    if (on) this.duckTimer = window.setTimeout(() => this.duck(false), 15000)
+  }
+
+  /** 読み上げが終わった(または止めた)ときの後片付け */
+  private finish() {
+    this.queue = []
+    this.duck(false)
+    const cb = this.onDone
+    this.onDone = null
+    cb?.()
+  }
+
+  /**
+   * 複数の文を順に読み上げる。新しい読み上げは前の読み上げを止める。
+   * pitch は 0〜2(2 が最も高い)。rate は 1 が標準の速さ。
+   */
+  sayAll(parts: string[], { pitch = 1.2, rate = 1.05 }: { pitch?: number; rate?: number } = {}, onDone?: () => void) {
+    if (!this.seOn || !('speechSynthesis' in window) || !parts.length) {
+      onDone?.()
+      return
     }
+    try {
+      clearTimeout(this.sayTimer)
+      // Chrome は cancel() の直後に speak() すると発話が捨てられることがあるので少し待つ
+      const busy = speechSynthesis.speaking || speechSynthesis.pending
+      this.stopSpeech()
+      this.onDone = onDone ?? null
+      this.sayTimer = window.setTimeout(() => {
+        const v = this.jaVoice()
+        this.queue = parts.map((text, i) => {
+          const u = new SpeechSynthesisUtterance(text)
+          u.lang = 'ja-JP'
+          if (v) u.voice = v
+          u.rate = rate
+          u.pitch = pitch
+          u.volume = 1
+          u.onstart = () => this.duck(true)
+          const isLast = i === parts.length - 1
+          u.onend = () => {
+            if (isLast && this.queue.includes(u)) this.finish()
+          }
+          u.onerror = () => {
+            if (this.queue.includes(u)) this.finish()
+          }
+          return u
+        })
+        speechSynthesis.resume() // 一時停止のまま固まっている状態を解除
+        for (const u of this.queue) speechSynthesis.speak(u)
+      }, busy ? 120 : 0)
+    } catch {
+      onDone?.()
+    }
+  }
+
+  say(text: string, opt?: { pitch?: number; rate?: number }) {
+    this.sayAll([text], opt)
+  }
+
+  /** 読み上げを止める */
+  stopSpeech() {
+    clearTimeout(this.sayTimer)
+    if (!('speechSynthesis' in window)) return
+    const had = this.queue.length > 0 || this.onDone !== null
+    this.queue = []
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel()
+    if (had) this.finish()
   }
 
   // ---- BGM: 16分刻みのステップシーケンサー ----
@@ -248,3 +324,9 @@ class Sound {
 }
 
 export const sound = new Sound()
+
+// 声の一覧は非同期に読み込まれるので、最初の読み上げに間に合うよう先に読んでおく
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  speechSynthesis.getVoices()
+  speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices())
+}

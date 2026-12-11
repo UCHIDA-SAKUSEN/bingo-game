@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SPIN_MS, letterOf, tickInterval } from './game'
+import { SPIN_MS, letterOf, readoutParts, tickInterval } from './game'
 import { sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
@@ -38,6 +38,7 @@ export default function App() {
   const [celebrate, setCelebrate] = useState<number | null>(null)
   const [alarm, setAlarm] = useState(0)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [reading, setReading] = useState(false)
 
   useEffect(() => { sound.setSe(g.se) }, [g.se])
 
@@ -51,7 +52,7 @@ export default function App() {
     busy.current = true
     sound.ensure()
     if (s.bgm) sound.startBgm()
-    if ('speechSynthesis' in window) speechSynthesis.cancel()
+    sound.stopSpeech()
 
     const n = rest[(Math.random() * rest.length) | 0]
     const t0 = performance.now()
@@ -95,7 +96,7 @@ export default function App() {
 
   const callReach = () => {
     sound.reach()
-    sound.say('リーチ！')
+    sound.say('リーチーーーー！', { pitch: 2, rate: 0.9 })
     setAlarm((a) => a + 1)
   }
   const callBingo = () => {
@@ -103,13 +104,23 @@ export default function App() {
     setG((p) => ({ ...p, winners: k }))
     setCelebrate(k)
     sound.fanfare()
-    sound.say(`ビンゴ！ ${k}人目！`)
+    sound.say(`ビンゴーーーー！ ${k}人目ーー！`, { pitch: 2, rate: 0.9 })
     burst('confetti')
     setTimeout(() => burst('confetti'), 900)
   }
   const undo = () => {
     setG((p) => ({ ...p, drawn: p.drawn.slice(0, -1) }))
     setShown(gr.current.drawn[gr.current.drawn.length - 1])
+  }
+  /** 出た数字をまとめて読み上げる。読み上げ中に押すと止める */
+  const readAll = () => {
+    if (reading) {
+      sound.stopSpeech()
+      return
+    }
+    sound.ensure()
+    setReading(true)
+    sound.sayAll(readoutParts(gr.current.drawn), { rate: 1 }, () => setReading(false))
   }
   const reset = () => {
     setG((p) => ({ ...p, drawn: [], winners: 0 }))
@@ -187,7 +198,12 @@ export default function App() {
               ? recent.map((n, i) => <span key={n} className={`chip L-${letterOf(n)}${i === 0 ? ' latest' : ''}`}>{letterOf(n)}<b>{n}</b></span>)
               : <span className="muted">STARTを押すと、ここに出た数字が並びます</span>}
           </div>
-          <h2>出た数字</h2>
+          <div className="board-head">
+            <h2>出た数字</h2>
+            <button className={reading ? 'on' : ''} aria-pressed={reading} onClick={readAll} disabled={!g.drawn.length || !g.se}>
+              {reading ? '読み上げを止める' : '出た数字を読み上げ'}
+            </button>
+          </div>
           <Board drawn={g.drawn} />
         </section>
       </main>
