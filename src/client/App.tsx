@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MAX_WINNER_CLIP, STOP_MS, letterOf, readoutClips, tickInterval } from './game'
+import { COLS, MAX_WINNER_CLIP, STOP_MS, letterOf, readoutClips, tickInterval } from './game'
 import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
@@ -162,7 +162,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setCelebrate(null)
       if (e.code !== 'Space') return
-      if ((e.target as HTMLElement).closest('button,input,select,textarea')) return
+      if ((e.target as HTMLElement).closest?.('button,input,select,textarea')) return
       e.preventDefault()
       if (freeSpin.current) stop()
       else void spin()
@@ -175,51 +175,59 @@ export default function App() {
   const done = g.drawn.length >= 75
   const L = shown ? letterOf(shown) : null
   const recent = g.drawn.slice(-8).reverse()
+  const css = (v: Record<string, string | number>) => v as React.CSSProperties
 
   return (
-    <div className={`app ph-${phase}${stopping ? ' stopping' : ''}`} style={{ '--heat': heat } as React.CSSProperties}>
-      {/* 回っている間、会場を照らすステージライトと、決まる直前に周りを暗くする影 */}
-      <div className="stage" aria-hidden><i /><i /></div>
-      <div className="vignette" aria-hidden />
-      <header className="top">
-        <h1 className="logo">BINGO</h1>
-        <div className="stats">
-          <div className="stat"><span className="k">出た数</span><b>{g.drawn.length}<small> / 75</small></b></div>
-          <div className="stat"><span className="k">ビンゴ</span><b>{g.winners}<small> 人</small></b></div>
-        </div>
+    <div className={`app ph-${phase}${stopping ? ' stopping' : ''}`} style={css({ '--heat': heat, '--c': L ? `var(--${L})` : 'var(--bulb)' })}>
+      <header className="marquee">
+        <h1 className="sign" aria-label="BINGO">
+          {COLS.map((c, i) => <span key={c} className={`L-${c}`} style={css({ '--i': i })} aria-hidden>{c}</span>)}
+        </h1>
+        <dl className="score">
+          <div><dt>出た数字</dt><dd>{g.drawn.length}<small>/75</small></dd></div>
+          <div><dt>ビンゴ</dt><dd key={g.winners} className="bump">{g.winners}<small>人</small></dd></div>
+        </dl>
       </header>
 
-      <main className="layout">
-        <section className="machine" aria-label="抽選機">
-          <div className="bulbs" aria-hidden>{[...Array(18)].map((_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
-          <div className="window" style={{ '--c': L ? `var(--${L})` : 'var(--gold)' } as React.CSSProperties}>
-            <div className="rays" key={phase === 'reveal' ? `rays${revealId}` : 'rays'} aria-hidden />
-            <div className={`ball${L ? ` L-${L}` : ''}${phase === 'reveal' ? ' hit' : ''}`} key={phase === 'reveal' ? `r${revealId}` : 'b'} aria-live="polite" aria-label={!spinning && shown ? `${L}の${shown}` : undefined}>
-              {shown ? (
-                <>
-                  <span className="bl">{L}</span>
-                  {/* 回っている間は数字が切り替わるたびに上から流れてくる(スロットのリール) */}
-                  <span className="bn" key={spinning ? shown : 'n'}>{shown}</span>
-                </>
-              ) : (
-                <span className="bn q">?</span>
-              )}
-            </div>
-            {phase === 'reveal' && <div className="ring" key={`ring${revealId}`} aria-hidden />}
-            <div className="flash" key={`f${revealId}`} aria-hidden />
+      <main>
+        {/* ステージ: 主役のボール。回っている間はスポットライトが走り、決まるとステージ全体が列の色で弾ける */}
+        <section className="stage" aria-label="抽選">
+          <div className="rays" key={phase === 'reveal' ? `rays${revealId}` : 'rays'} aria-hidden />
+          <div className="spots" aria-hidden><i /><i /><i /></div>
+          <div className="floor" aria-hidden>{[...Array(24)].map((_, i) => <i key={i} style={css({ '--i': i })} />)}</div>
+          <div className={`ball${L ? ` L-${L}` : ''}${phase === 'reveal' ? ' hit' : ''}`} key={phase === 'reveal' ? `r${revealId}` : 'b'}
+            aria-live="polite" aria-label={!spinning && shown ? `${L}の${shown}` : undefined}>
+            {shown ? (
+              <>
+                <span className="bl">{L}</span>
+                {/* 回っている間は数字が切り替わるたびに上から流れてくる(スロットのリール) */}
+                <span className="bn" key={spinning ? shown : 'n'}>{shown}</span>
+              </>
+            ) : (
+              <span className="bn q">?</span>
+            )}
           </div>
-          <div className="meter" aria-hidden><i style={{ width: `${heat * 100}%` }} /></div>
+          {phase === 'reveal' && <div className="shock" key={`s${revealId}`} aria-hidden />}
+          <div className="flash" key={`f${revealId}`} aria-hidden />
+          {/* 最近の数字: 決まったボールがレールに転がってくる */}
+          <ol className="rail" aria-label="最近の数字">
+            {recent.length
+              ? recent.map((n) => <li key={n} className={`mini L-${letterOf(n)}`} aria-label={`${letterOf(n)}の${n}`}><b>{letterOf(n)}</b>{n}</li>)
+              : <li className="hint">START を押して、最初の数字を出しましょう</li>}
+          </ol>
+        </section>
+
+        <div className="console">
           <button
-            className={`start${spinning ? ' stop' : ''}`}
+            className={`big${spinning ? ' is-stop' : ''}`}
+            style={css({ '--p': spinning ? heat : 0 })}
             onClick={() => (spinning ? stop() : void spin())}
             disabled={stopping || phase === 'reveal' || (done && !spinning)}
           >
-            {done && !spinning ? '全部出ました' : stopping ? 'とまるよ…' : spinning ? 'STOP' : 'START'}
+            <span>{done && !spinning ? '全部出ました' : stopping ? 'とまるよ' : spinning ? 'STOP' : 'START'}</span>
           </button>
-          <div className="ctrl">
-            <button className="call bingo" onClick={callBingo}>ビンゴ!</button>
-          </div>
-          <div className="ctrl small">
+          <button className="bingo-btn" onClick={callBingo}>ビンゴ!</button>
+          <div className="tools">
             <button onClick={undo} disabled={spinning || !g.drawn.length}>1つ戻す</button>
             <button className={g.se ? 'on' : ''} aria-pressed={g.se} onClick={() => setG((p) => ({ ...p, se: !p.se }))}>効果音</button>
             <button className={g.bgm ? 'on' : ''} aria-pressed={g.bgm} onClick={() => { const on = !g.bgm; setG((p) => ({ ...p, bgm: on })); sound.setBgm(on) }}>BGM</button>
@@ -227,17 +235,11 @@ export default function App() {
               ? <button className="danger" onClick={reset}>本当にリセット</button>
               : <button onClick={() => (g.drawn.length ? setConfirmReset(true) : reset())} disabled={spinning}>最初から</button>}
           </div>
-        </section>
+        </div>
 
-        <section className="side">
-          <h2>最近の数字</h2>
-          <div className="recent">
-            {recent.length
-              ? recent.map((n, i) => <span key={n} className={`chip L-${letterOf(n)}${i === 0 ? ' latest' : ''}`}>{letterOf(n)}<b>{n}</b></span>)
-              : <span className="muted">STARTを押すと、ここに出た数字が並びます</span>}
-          </div>
-          <div className="board-head">
-            <h2>出た数字</h2>
+        <section className="panel" aria-labelledby="board-title">
+          <div className="panel-head">
+            <h2 id="board-title">出た数字</h2>
             <button className={reading ? 'on' : ''} aria-pressed={reading} onClick={readAll} disabled={!g.drawn.length || !g.se}>
               {reading ? '読み上げを止める' : '出た数字を読み上げ'}
             </button>
@@ -248,15 +250,17 @@ export default function App() {
 
       <footer className="credit">音声: VOICEVOX:ずんだもん、VOICEVOX:四国めたん、VOICEVOX:玄野武宏、VOICEVOX:剣崎雌雄</footer>
 
+      {/* 決まる直前に周りを暗くする影 */}
+      <div className="vignette" aria-hidden />
+
       {celebrate !== null && (
-        <div className="overlay" role="dialog" aria-modal="true" onClick={() => setCelebrate(null)}>
-          <div className="ov-rays" aria-hidden />
-          <div className="ov-stars" aria-hidden>{[...Array(10)].map((_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties}>✦</i>)}</div>
-          <div className="ov-box" onClick={(e) => e.stopPropagation()}>
-            <div className="ov-title">BINGO!!</div>
-            <p className="ov-sub">{celebrate}人目のビンゴ！</p>
-            <p>{g.drawn.length}個目の数字で達成</p>
-            <button className="start small" autoFocus onClick={() => setCelebrate(null)}>続ける</button>
+        <div className="jackpot" role="dialog" aria-modal="true" aria-label={`${celebrate}人目のビンゴ`} onClick={() => setCelebrate(null)}>
+          <div className="jp-rays" aria-hidden />
+          <div className="jp-body" onClick={(e) => e.stopPropagation()}>
+            <p className="jp-title" aria-hidden>{'BINGO!!'.split('').map((ch, i) => <span key={i} style={css({ '--i': i })}>{ch}</span>)}</p>
+            <p className="jp-who"><b>{celebrate}</b>人目のビンゴ！</p>
+            <p className="jp-when">{g.drawn.length}個目の数字で達成</p>
+            <button className="jp-ok" autoFocus onClick={() => setCelebrate(null)}>続ける</button>
           </div>
         </div>
       )}
