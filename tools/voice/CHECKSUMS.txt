@@ -5,3 +5,5 @@
 # 音声モデル (VOICEVOX/voicevox_vvm 0.17.1) 。GitHub のリリースに記録された SHA-256 と一致
 ecd35374d4182cd883cba5040376f7f888cc6ba248b1c2f4cea07cdb34bb1318  voicevox_core/models/vvms/0.vvm
 # 参考(ダウンローダーが公式 VOICEVOX/onnxruntime-builder から取得): 04661c9a1cd8f6b2884cc36270808d7b5ddef16637806f2a70eeeee428c37d03  voicevox_core/onnxruntime/lib/libvoicevox_onnxruntime.1.17.3.dylib
+# 音声モデル 4.vvm (玄野武宏・剣崎雌雄)。GitHub のリリースに記録された SHA-256 と一致
+716d2900f6b93ba22119af0e236c32fdbf6fea81c519b5d4830afcb2db349522  voicevox_core/models/vvms/4.vvm

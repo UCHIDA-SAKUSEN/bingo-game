@@ -6,7 +6,9 @@ const voiceUrl = (name: string) => `/voice/${name.includes('.') ? name : `${name
 
 /** 回っている間の掛け声。tools/voice/generate.py の CHANT_BPM / CHANT_PRE とそろえること */
 export const CHANT_CLIP = 'chant.wav'
-const CHANT_BPM = 140
+const CHANT_BPM = 150
+/** 掛け声1回ぶんの小節数 */
+const CHANT_BARS = 2
 const CHANT_PRE = 0.08
 
 type ToneOpt = { type?: OscillatorType; gain?: number; slide?: number; attack?: number; dest?: AudioNode }
@@ -375,6 +377,27 @@ class Sound {
     this.bgmTimer = undefined
   }
 
+  /** 掛け声の間のノリノリなビート(4つ打ち・手拍子・裏のハット・跳ねるベース・コードの刻み) */
+  private playHype(step: number, t: number) {
+    const s = step % 16
+    const bar = Math.floor(step / 16) % 4
+    const root = [45, 41, 48, 43][bar] // Am F C G
+    const chord = bar === 0 ? [0, 3, 7] : [0, 4, 7]
+    const b = this.bgm
+    if (s % 4 === 0) this.kick(t)
+    if (s === 4 || s === 12) this.hiss(t, 0.16, 0.5, 1500, 'bandpass', b) // 手拍子
+    if (s % 4 === 2) this.hiss(t, 0.12, 0.22, 7000, 'highpass', b) // 裏のオープンハット
+    else this.hiss(t, 0.025, 0.07, 11000, 'highpass', b) // 16分のハット
+    // 2小節目の最後の拍はスネアの連打で次の掛け声へつなぐ
+    if (bar % 2 === 1 && s >= 12) this.hiss(t, 0.06, 0.2 + (s - 12) * 0.06, 2200, 'bandpass', b)
+    // ベース: 8分でオクターブを行き来する
+    if (s % 2 === 0) this.tone(mtof(root - 12 + (s % 4 === 2 ? 12 : 0)), t, 0.13, { type: 'sawtooth', gain: 0.2, dest: b })
+    // コード: 裏拍で短く刻む
+    if (s % 4 === 2) for (const n of chord) this.tone(mtof(root + 24 + n), t, 0.09, { type: 'square', gain: 0.04, dest: b })
+    // 高いアルペジオ: 16分で上がっていく
+    this.tone(mtof(root + 36 + chord[s % 3] + (s >= 8 ? 12 : 0)), t, 0.07, { type: 'square', gain: 0.03, dest: b })
+  }
+
   private playStep(step: number, t: number) {
     const s = step % 16
     const bar = Math.floor(step / 16) % 4
@@ -382,7 +405,11 @@ class Sound {
     const chord = bar === 0 ? [0, 3, 7, 12] : [0, 4, 7, 12]
     const b = this.bgm
     const h = this.heat
-    if (this.chanting && s === 0) this.playChant(t)
+    if (this.chanting) {
+      if (step % (16 * CHANT_BARS) === 0) this.playChant(t)
+      this.playHype(step, t)
+      return
+    }
     if (this.building && h > 0.85) {
       // 決まる直前は音楽を引いて、静けさでじらす
       if (s % 8 === 0) this.tone(mtof(root - 12), t, 0.6, { type: 'sawtooth', gain: 0.05, dest: b })

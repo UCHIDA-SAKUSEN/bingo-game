@@ -24,14 +24,38 @@ HERE = Path(__file__).resolve().parent
 VENDOR = HERE / "vendor" / "voicevox_core"
 OUT = HERE.parent.parent / "public" / "voice"
 
-# ずんだもん(0.vvm): ノーマル=3, あまあま=1
+# 話者(スタイル ID)。0.vvm: ずんだもん・四国めたん / 4.vvm: 玄野武宏・剣崎雌雄
 ZUNDAMON = 3
+METAN = 2
+KURONO = 11
+KENZAKI = 21
+MODELS = ["0.vvm", "4.vvm"]
+
+# みんなでの掛け声: (話者, 声の高さ, 抑揚, 遅れ ms, 左の音量, 右の音量)
+# 高い声(ずんだもん)を真ん中に、中くらい(めたん)と低い声(玄野・剣崎)を左右に散らし、
+# 少しずつタイミングをずらして大勢で言っている感じにする
+CHORUS = [
+    (ZUNDAMON, 0.04, 1.7, 12, 1.0, 1.0),
+    (METAN, 0.02, 1.6, 0, 0.95, 0.45),
+    (KURONO, 0.0, 1.5, 22, 0.45, 0.95),
+    (KENZAKI, 0.0, 1.5, 6, 0.75, 0.65),
+]
 
 LETTERS = {"B": "ビー", "I": "アイ", "N": "エヌ", "G": "ジー", "O": "オー"}
 MAX_WINNERS = 30
 # 掛け声のテンポと、音の頭の前に置く無音(秒)。src/client/sound.ts の同名の値とそろえること
-CHANT_BPM = 140
+CHANT_BPM = 150
 CHANT_PRE = 0.08
+CHANT_BARS = 2
+# 「ビーンゴビンゴ！ビンゴービンゴー！」を2小節(8分音符16個)にのせる。
+# 1音ずつの長さ(8分音符いくつぶんか)。"、" は句の間の休み
+CHANT_TEXT = "ビーンゴビンゴ、ビンゴービンゴー"
+CHANT_RHYTHM = [
+    1, 1, 1, 1, 1, 1, 1, "、",      # ビ イ ン ゴ ビ ン ゴ！ (8分休符)
+    1, 1, 1, 1, 1, 1, 1, 0.75,      # ビ ン ゴ オ ビ ン ゴ オ！
+]
+# 「！」のところ(句の最後の音)は声を張って少し上げる
+CHANT_LIFT = {6: 0.25, 14: 0.15, 15: 0.25}
 
 
 def letter_of(n: int) -> str:
@@ -50,6 +74,7 @@ class Clip:
     no_pause: bool = False  # 読点などで入る句と句の間の無音をなくす
     beat_bpm: float = 0.0  # 指定すると、1音ずつ8分音符の長さにそろえる(音楽に合わせる掛け声用)
     fmt: str = "mp3"  # 音楽と同期させるものは、再生の頭にずれが出ない wav にする
+    speaker: int = ZUNDAMON
 
 
 def clips() -> list[Clip]:
@@ -63,10 +88,12 @@ def clips() -> list[Clip]:
     for k in range(1, MAX_WINNERS + 1):
         c.append(Clip(f"win-{k}", f"{k}人目", stretch=0.6))
     # 回っている間ループで流す掛け声(末尾の無音がループの間になる)
-    # 回っている間、音楽(CHANT_BPM)の毎小節の頭で鳴らす掛け声。
-    # 「ビ・ン・ゴ・(休)・ビ・ン・ゴー」を8分音符にそろえて、ちょうど1小節にする。
-    c.append(Clip("chant", "ビンゴ、ビンゴー", pitch=0.04, intonation=1.7,
-                  beat_bpm=CHANT_BPM, fmt="wav"))
+    # 回っている間、音楽(CHANT_BPM)の CHANT_BARS 小節ごとに鳴らす掛け声。
+    # リズムは CHANT_RHYTHM。
+    # 4人ぶん作って(chant-part-*)、あとで1つの chant.wav に重ねる
+    for i, (spk, pitch, inton, *_rest) in enumerate(CHORUS):
+        c.append(Clip(f"chant-part-{i}", CHANT_TEXT, pitch=pitch, intonation=inton,
+                      beat_bpm=CHANT_BPM, fmt="part", speaker=spk))
     # 出た数字のまとめ読み: 「出た数字は、全部で12個です」「ビー」「3」「12」…「以上です」
     for n in range(1, 76):
         c.append(Clip(f"total-{n}", f"出た数字は、全部で{n}個です", tail=0.25))
@@ -79,29 +106,49 @@ def clips() -> list[Clip]:
 
 
 def fit_to_beat(q, bpm: float) -> None:
-    """1音(モーラ)ずつ8分音符の長さにそろえ、全体をちょうど1小節(8分音符8つ)にする。
-
-    最後の音はのばして小節の 7/10 までにし、残りを次の小節の頭までの息つぎにする。
-    """
+    """1音(モーラ)ずつ CHANT_RHYTHM の長さにそろえ、全体をちょうど CHANT_BARS 小節にする。"""
     eighth = 60 / bpm / 2
     q.speed_scale = 1.0
     q.pre_phoneme_length = CHANT_PRE
-    moras = [m for ap in q.accent_phrases for m in ap.moras]
+    rhythm = iter(CHANT_RHYTHM)
     used = 0.0
+    k = 0
     for ap in q.accent_phrases:
         for m in ap.moras:
-            length = eighth * (0.7 if m is moras[-1] else 1.0)
+            length = eighth * next(rhythm)
             c = min(m.consonant_length or 0.0, length * 0.5) if m.consonant else 0.0
             if m.consonant:
                 m.consonant_length = c
             m.vowel_length = length - c
+            if m.pitch > 0:
+                m.pitch += CHANT_LIFT.get(k, 0.0)
             used += length
-        if ap.pause_mora is not None:  # 読点の休み = 8分休符
+            k += 1
+        if ap.pause_mora is not None:
+            assert next(rhythm) == "、"
             # このバージョンの Python バインディングでは pause_mora が dict で返ってくるので作り直す
             ap.pause_mora = Mora(text="、", consonant=None, consonant_length=None,
                                  vowel="pau", vowel_length=eighth, pitch=0.0)
             used += eighth
-    q.post_phoneme_length = 8 * eighth - used
+    assert next(rhythm, None) is None, "CHANT_RHYTHM の数が音の数と合っていない"
+    q.post_phoneme_length = CHANT_BARS * 8 * eighth - used
+
+
+def mix_chorus(tmp: Path) -> None:
+    """4人ぶんの掛け声を、遅れと左右の振り分けをつけて1つのステレオ wav に重ねる。"""
+    length = 60 / CHANT_BPM * 4 * CHANT_BARS + CHANT_PRE  # CHANT_BARS 小節 + 頭の無音
+    args = ["ffmpeg", "-y", "-loglevel", "error"]
+    chains = []
+    for i, (_spk, _p, _int, delay, left, right) in enumerate(CHORUS):
+        args += ["-i", str(tmp / f"chant-part-{i}.wav")]
+        chains.append(f"[{i}]adelay={delay}|{delay},pan=stereo|c0={left}*c0|c1={right}*c0[v{i}]")
+    inputs = "".join(f"[v{i}]" for i in range(len(CHORUS)))
+    graph = ";".join(chains) + (
+        f";{inputs}amix=inputs={len(CHORUS)}:normalize=0,volume=0.55,"
+        f"alimiter=limit=0.95,apad,atrim=0:{length:.4f}"
+    )
+    args += ["-filter_complex", graph, "-c:a", "pcm_s16le", str(OUT / "chant.wav")]
+    subprocess.run(args, check=True)
 
 
 def main() -> None:
@@ -112,15 +159,16 @@ def main() -> None:
 
     ort = Onnxruntime.load_once(filename=str(VENDOR / "onnxruntime/lib/libvoicevox_onnxruntime.1.17.3.dylib"))
     synth = Synthesizer(ort, OpenJtalk(str(VENDOR / "dict/open_jtalk_dic_utf_8-1.11")))
-    with VoiceModelFile.open(str(VENDOR / "models/vvms/0.vvm")) as model:
-        synth.load_voice_model(model)
+    for vvm in MODELS:
+        with VoiceModelFile.open(str(VENDOR / "models/vvms" / vvm)) as model:
+            synth.load_voice_model(model)
 
     OUT.mkdir(parents=True, exist_ok=True)
     prefixes = sys.argv[1:]
     all_clips = [c for c in clips() if not prefixes or any(c.name.startswith(p) for p in prefixes)]
     with tempfile.TemporaryDirectory() as tmp:
         for i, clip in enumerate(all_clips, 1):
-            q = synth.create_audio_query(clip.text, ZUNDAMON)
+            q = synth.create_audio_query(clip.text, clip.speaker)
             q.pitch_scale = clip.pitch
             q.intonation_scale = clip.intonation
             q.speed_scale = clip.speed
@@ -135,7 +183,10 @@ def main() -> None:
             if clip.stretch:
                 last = q.accent_phrases[-1].moras[-1]
                 last.vowel_length = clip.stretch
-            data = synth.synthesis(q, ZUNDAMON)
+            data = synth.synthesis(q, clip.speaker)
+            if clip.fmt == "part":  # 重ねる前の素材。一時フォルダに置くだけ
+                (Path(tmp) / f"{clip.name}.wav").write_bytes(data)
+                continue
             if clip.fmt == "wav":
                 (OUT / f"{clip.name}.wav").write_bytes(data)
                 print(f"\r{i}/{len(all_clips)} {clip.name}      ", end="", flush=True)
@@ -148,6 +199,8 @@ def main() -> None:
                 check=True,
             )
             print(f"\r{i}/{len(all_clips)} {clip.name}      ", end="", flush=True)
+        if any(c.name.startswith("chant-part-") for c in all_clips):
+            mix_chorus(Path(tmp))
     print(f"\n{len(all_clips)} 個の音声を {OUT} に書き出しました")
 
 

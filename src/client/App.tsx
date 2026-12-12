@@ -248,7 +248,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="credit">音声: VOICEVOX:ずんだもん</footer>
+      <footer className="credit">音声: VOICEVOX:ずんだもん、VOICEVOX:四国めたん、VOICEVOX:玄野武宏、VOICEVOX:剣崎雌雄</footer>
 
       {celebrate !== null && (
         <div className="overlay" role="dialog" aria-modal="true" onClick={() => setCelebrate(null)}>
