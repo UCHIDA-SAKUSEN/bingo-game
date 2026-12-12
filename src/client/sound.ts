@@ -170,14 +170,6 @@ class Sound {
     ;[60, 64, 67, 72, 76].forEach((m) => this.tone(mtof(m), t + 0.02, 1.1, { type: 'sawtooth', gain: 0.06, attack: 0.01 }))
   }
 
-  /** 司会ボタン: リーチ! のサイレン */
-  reach() {
-    if (!this.ensure()) return
-    const t = this.now
-    for (let i = 0; i < 4; i++) this.tone(620, t + i * 0.32, 0.3, { type: 'sawtooth', gain: 0.16, slide: 1300 })
-    for (let i = 0; i < 4; i++) this.kick(t + 1.3 + i * 0.22, 0.8, this.se)
-  }
-
   /** 司会ボタン: ビンゴ! のファンファーレ */
   fanfare() {
     if (!this.ensure()) return
@@ -210,7 +202,7 @@ class Sound {
   private duck(on: boolean) {
     if (!this.ctx) return
     const t = this.now
-    this.se.gain.setTargetAtTime(this.seOn ? (on ? 0.3 : 1) : 0, t, 0.08)
+    this.se.gain.setTargetAtTime(this.seOn ? (on ? 0.2 : 1) : 0, t, 0.08)
     this.bgm.gain.setTargetAtTime(on ? 0.08 : 0.3, t, 0.08)
   }
 

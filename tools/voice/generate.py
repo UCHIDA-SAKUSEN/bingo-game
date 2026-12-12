@@ -2,7 +2,7 @@
 
 使い方(tools/voice で):
     uv run python generate.py            # 全部作り直す
-    uv run python generate.py reach win-  # 名前がこれで始まるものだけ作り直す
+    uv run python generate.py bingo win-  # 名前がこれで始まるものだけ作り直す
 
 事前に README.md の手順で vendor/ に VOICEVOX CORE 一式を用意しておくこと。
 生成した音声の利用には「VOICEVOX:ずんだもん」のクレジット表記が必要。
@@ -58,8 +58,9 @@ CHANT_RHYTHM = [
 CHANT_LIFT = {6: 0.25}
 # 「ビンゴービンゴー」の音程。それぞれ ビ→ ン→ ゴー↘ (句のいちばん高い音からの差)
 CHANT_MELODY = {
-    7: 0.0, 8: 0.0, 9: -0.1, 10: -0.45,    # ビ ン ゴ オ
-    11: 0.0, 12: 0.0, 13: -0.1, 14: -0.5,  # ビ ン ゴ オ
+    # 下げすぎると高い声(ずんだもん・めたん)の「オー」が弱くなって欠けるので、控えめに下げる
+    7: 0.0, 8: 0.0, 9: -0.05, 10: -0.18,    # ビ ン ゴ オ
+    11: 0.0, 12: 0.0, 13: -0.05, 14: -0.2,  # ビ ン ゴ オ
 }
 
 
@@ -80,6 +81,7 @@ class Clip:
     beat_bpm: float = 0.0  # 指定すると、1音ずつ8分音符の長さにそろえる(音楽に合わせる掛け声用)
     fmt: str = "mp3"  # 音楽と同期させるものは、再生の頭にずれが出ない wav にする
     speaker: int = ZUNDAMON
+    flat_tail: bool = False  # 最後の「ゴー」を高いままのばす(叫ぶ声用)
 
 
 def clips() -> list[Clip]:
@@ -87,9 +89,11 @@ def clips() -> list[Clip]:
     # 抽選結果: 「ビーの12」
     for n in range(1, 76):
         c.append(Clip(f"num-{n}", f"{LETTERS[letter_of(n)]}の{n}", pitch=0.03, intonation=1.15))
-    # 司会ボタン: 声の高さは普通のまま、語尾だけのばす
-    c.append(Clip("reach", "リーチ", stretch=1.1))
-    c.append(Clip("bingo", "ビンゴ", stretch=1.1, tail=0.05))
+    # 司会ボタン「ビンゴ!」: 4人で張り上げる「ビンゴー!」(bingo-part-* を重ねて bingo.mp3 にする)
+    for i, (spk, pitch, _inton, *_rest) in enumerate(CHORUS):
+        # 1音を長くのばすと声が揺れて欠けるので、「ビンゴー」と「オ」の音を足して同じ高さでのばす
+        c.append(Clip(f"bingo-part-{i}", "ビンゴー", pitch=pitch + 0.03, intonation=1.6,
+                      stretch=0.6, flat_tail=True, tail=0.05, fmt="part", speaker=spk))
     for k in range(1, MAX_WINNERS + 1):
         c.append(Clip(f"win-{k}", f"{k}人目", stretch=0.6))
     # 回っている間ループで流す掛け声(末尾の無音がループの間になる)
@@ -144,20 +148,22 @@ def fit_to_beat(q, bpm: float) -> None:
     q.post_phoneme_length = CHANT_BARS * 8 * eighth - used
 
 
-def mix_chorus(tmp: Path) -> None:
-    """4人ぶんの掛け声を、遅れと左右の振り分けをつけて1つのステレオ wav に重ねる。"""
-    length = 60 / CHANT_BPM * 4 * CHANT_BARS + CHANT_PRE  # CHANT_BARS 小節 + 頭の無音
+def mix_chorus(tmp: Path, name: str, out: Path, length: float | None = None, loud: bool = False) -> None:
+    """4人ぶんの声(<name>-part-*)を、遅れと左右の振り分けをつけて1つのステレオ音声に重ねる。"""
     args = ["ffmpeg", "-y", "-loglevel", "error"]
     chains = []
     for i, (_spk, _p, _int, delay, left, right) in enumerate(CHORUS):
-        args += ["-i", str(tmp / f"chant-part-{i}.wav")]
+        args += ["-i", str(tmp / f"{name}-part-{i}.wav")]
         chains.append(f"[{i}]adelay={delay}|{delay},pan=stereo|c0={left}*c0|c1={right}*c0[v{i}]")
     inputs = "".join(f"[v{i}]" for i in range(len(CHORUS)))
-    graph = ";".join(chains) + (
-        f";{inputs}amix=inputs={len(CHORUS)}:normalize=0,volume=0.55,"
-        f"alimiter=limit=0.95,apad,atrim=0:{length:.4f}"
-    )
-    args += ["-filter_complex", graph, "-c:a", "pcm_s16le", str(OUT / "chant.wav")]
+    graph = ";".join(chains) + f";{inputs}amix=inputs={len(CHORUS)}:normalize=0:duration=longest,volume=0.55"
+    if loud:  # 効果音に負けないよう、圧縮して大きくする
+        graph += ",acompressor=threshold=-18dB:ratio=4:attack=5:release=80,volume=2.2"
+    graph += ",alimiter=limit=0.95"
+    if length:
+        graph += f",apad,atrim=0:{length:.4f}"
+    codec = ["-c:a", "pcm_s16le"] if out.suffix == ".wav" else ["-codec:a", "libmp3lame", "-b:a", "96k"]
+    args += ["-filter_complex", graph, *codec, str(out)]
     subprocess.run(args, check=True)
 
 
@@ -193,6 +199,11 @@ def main() -> None:
             if clip.stretch:
                 last = q.accent_phrases[-1].moras[-1]
                 last.vowel_length = clip.stretch
+                if clip.flat_tail:
+                    # 「ゴー」をいちばん高い音の近くでのばす(低いと低い声が弱くなって欠ける)
+                    ms = q.accent_phrases[-1].moras
+                    top = max(m.pitch for m in ms)
+                    ms[-2].pitch = ms[-1].pitch = top - 0.05
             data = synth.synthesis(q, clip.speaker)
             if clip.fmt == "part":  # 重ねる前の素材。一時フォルダに置くだけ
                 (Path(tmp) / f"{clip.name}.wav").write_bytes(data)
@@ -210,7 +221,11 @@ def main() -> None:
             )
             print(f"\r{i}/{len(all_clips)} {clip.name}      ", end="", flush=True)
         if any(c.name.startswith("chant-part-") for c in all_clips):
-            mix_chorus(Path(tmp))
+            # CHANT_BARS 小節 + 頭の無音ちょうどの長さにそろえる
+            mix_chorus(Path(tmp), "chant", OUT / "chant.wav",
+                       length=60 / CHANT_BPM * 4 * CHANT_BARS + CHANT_PRE)
+        if any(c.name.startswith("bingo-part-") for c in all_clips):
+            mix_chorus(Path(tmp), "bingo", OUT / "bingo.mp3", loud=True)
     print(f"\n{len(all_clips)} 個の音声を {OUT} に書き出しました")
 
 

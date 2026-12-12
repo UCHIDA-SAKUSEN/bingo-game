@@ -36,13 +36,12 @@ export default function App() {
   const [revealId, setRevealId] = useState(0)
   const busy = useRef(false)
   const [celebrate, setCelebrate] = useState<number | null>(null)
-  const [alarm, setAlarm] = useState(0)
   const [confirmReset, setConfirmReset] = useState(false)
   const [reading, setReading] = useState(false)
 
   useEffect(() => { sound.setSe(g.se) }, [g.se])
   // 掛け声と司会ボタンの声はすぐ鳴らせるよう先に取得しておく
-  useEffect(() => { sound.preload([CHANT_CLIP, 'reach', 'bingo', 'win-1', 'win-2', 'win-3']) }, [])
+  useEffect(() => { sound.preload([CHANT_CLIP, 'bingo', 'win-1', 'win-2', 'win-3']) }, [])
 
   /** STOP が押されたか / いま止められる(回り続けている)か */
   const stopReq = useRef(false)
@@ -129,11 +128,6 @@ export default function App() {
     setStopping(true)
   }, [])
 
-  const callReach = () => {
-    sound.reach()
-    void sound.voice(['reach'])
-    setAlarm((a) => a + 1)
-  }
   const callBingo = () => {
     const k = gr.current.winners + 1
     setG((p) => ({ ...p, winners: k }))
@@ -193,7 +187,7 @@ export default function App() {
       </header>
 
       <main className="layout">
-        <section className={`machine${alarm ? ' alarm' : ''}`} key={`m${alarm}`} aria-label="抽選機">
+        <section className="machine" aria-label="抽選機">
           <div className="bulbs" aria-hidden>{[...Array(18)].map((_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
           <div className="window">
             <div className={`ball${L ? ` L-${L}` : ''}${phase === 'reveal' ? ' hit' : ''}`} key={phase === 'reveal' ? `r${revealId}` : 'b'} aria-live="polite" aria-label={!spinning && shown ? `${L}の${shown}` : undefined}>
@@ -218,7 +212,6 @@ export default function App() {
             {done && !spinning ? '全部出ました' : stopping ? 'とまるよ…' : spinning ? 'STOP' : 'START'}
           </button>
           <div className="ctrl">
-            <button className="call reach" onClick={callReach}>リーチ!</button>
             <button className="call bingo" onClick={callBingo}>ビンゴ!</button>
           </div>
           <div className="ctrl small">

@@ -43,14 +43,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   background:linear-gradient(160deg,#ff3b52 0,var(--red) 30%,var(--red2) 100%);
   border:4px solid var(--gold);box-shadow:0 0 0 4px var(--gold2),0 18px 40px rgb(0 0 0/.6),inset 0 2px 0 rgb(255 255 255/.4)}
 .ph-spin .machine,.ph-tense .machine{box-shadow:0 0 0 4px var(--gold2),0 18px 40px rgb(0 0 0/.6),0 0 calc(var(--heat) * 70px) rgb(255 200 60/.7)}
-.machine.alarm{animation:alarm .25s steps(2) 8}
-@keyframes alarm{50%{box-shadow:0 0 0 4px #fff,0 0 60px 12px rgb(255 0 60/.95);filter:brightness(1.2)}}
 .bulbs{position:absolute;inset:12px 20px auto;display:flex;justify-content:space-between}
 .bulbs i{width:12px;height:12px;border-radius:50%;background:#ffe9a0;box-shadow:0 0 8px #ffd23f;
   animation:chase 1.6s infinite;animation-delay:calc(var(--i) * -.09s)}
 .ph-spin .bulbs i{animation:rainbow .35s infinite;animation-delay:calc(var(--i) * -.03s)}
 .ph-tense .bulbs i{background:#fff;box-shadow:0 0 14px #fff;animation:chase .16s infinite}
-.alarm .bulbs i{background:#ff3355;box-shadow:0 0 10px #ff0033;animation:chase .2s infinite}
 @keyframes chase{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes rainbow{0%{background:#ff2d55;box-shadow:0 0 10px #ff2d55}33%{background:#ffd60a;box-shadow:0 0 10px #ffd60a}66%{background:#2f7bff;box-shadow:0 0 10px #2f7bff}100%{background:#ff2d55}}
 
@@ -96,7 +93,6 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ctrl button{flex:1 1 auto}
 .call{min-height:56px;font-size:22px;color:#fff;border:2px solid #fff4}
-.call.reach{background:linear-gradient(#ff9a3c,#e05a00)}
 .call.bingo{background:linear-gradient(#ff5a9a,#d0105a)}
 
 .credit{margin-top:32px;text-align:center;color:var(--mute);font-size:13px}
