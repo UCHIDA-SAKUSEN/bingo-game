@@ -177,7 +177,10 @@ export default function App() {
   const recent = g.drawn.slice(-8).reverse()
 
   return (
-    <div className={`app ph-${phase}`} style={{ '--heat': heat } as React.CSSProperties}>
+    <div className={`app ph-${phase}${stopping ? ' stopping' : ''}`} style={{ '--heat': heat } as React.CSSProperties}>
+      {/* 回っている間、会場を照らすステージライトと、決まる直前に周りを暗くする影 */}
+      <div className="stage" aria-hidden><i /><i /></div>
+      <div className="vignette" aria-hidden />
       <header className="top">
         <h1 className="logo">BINGO</h1>
         <div className="stats">
@@ -189,12 +192,14 @@ export default function App() {
       <main className="layout">
         <section className="machine" aria-label="抽選機">
           <div className="bulbs" aria-hidden>{[...Array(18)].map((_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>
-          <div className="window">
+          <div className="window" style={{ '--c': L ? `var(--${L})` : 'var(--gold)' } as React.CSSProperties}>
+            <div className="rays" key={phase === 'reveal' ? `rays${revealId}` : 'rays'} aria-hidden />
             <div className={`ball${L ? ` L-${L}` : ''}${phase === 'reveal' ? ' hit' : ''}`} key={phase === 'reveal' ? `r${revealId}` : 'b'} aria-live="polite" aria-label={!spinning && shown ? `${L}の${shown}` : undefined}>
               {shown ? (
                 <>
                   <span className="bl">{L}</span>
-                  <span className="bn">{shown}</span>
+                  {/* 回っている間は数字が切り替わるたびに上から流れてくる(スロットのリール) */}
+                  <span className="bn" key={spinning ? shown : 'n'}>{shown}</span>
                 </>
               ) : (
                 <span className="bn q">?</span>
@@ -245,6 +250,8 @@ export default function App() {
 
       {celebrate !== null && (
         <div className="overlay" role="dialog" aria-modal="true" onClick={() => setCelebrate(null)}>
+          <div className="ov-rays" aria-hidden />
+          <div className="ov-stars" aria-hidden>{[...Array(10)].map((_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties}>✦</i>)}</div>
           <div className="ov-box" onClick={(e) => e.stopPropagation()}>
             <div className="ov-title">BINGO!!</div>
             <p className="ov-sub">{celebrate}人目のビンゴ！</p>
