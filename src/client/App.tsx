@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SPIN_MS, letterOf, readoutParts, tickInterval } from './game'
-import { sound } from './sound'
+import { MAX_WINNER_CLIP, STOP_MS, letterOf, readoutClips, tickInterval } from './game'
+import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
 
@@ -41,6 +41,13 @@ export default function App() {
   const [reading, setReading] = useState(false)
 
   useEffect(() => { sound.setSe(g.se) }, [g.se])
+  // 掛け声と司会ボタンの声はすぐ鳴らせるよう先に取得しておく
+  useEffect(() => { sound.preload([CHANT_CLIP, 'reach', 'bingo', 'win-1', 'win-2', 'win-3']) }, [])
+
+  /** STOP が押されたか / いま止められる(回り続けている)か */
+  const stopReq = useRef(false)
+  const freeSpin = useRef(false)
+  const [stopping, setStopping] = useState(false)
 
   const spin = useCallback(async () => {
     if (busy.current || celebrate !== null) return
@@ -52,51 +59,79 @@ export default function App() {
     busy.current = true
     sound.ensure()
     if (s.bgm) sound.startBgm()
-    sound.stopSpeech()
+    sound.stopVoice()
 
     const n = rest[(Math.random() * rest.length) | 0]
-    const t0 = performance.now()
-    setPhase('spin')
-    sound.buildUp(SPIN_MS)
+    const pick = (avoid: boolean) => {
+      const x = rest[(Math.random() * rest.length) | 0]
+      return avoid && rest.length > 1 && x === n ? rest.find((y) => y !== n)! : x
+    }
+    sound.preload([`num-${n}`]) // 回っているあいだに声を読み込んでおく
 
-    // 数字をシャッフル表示しながら、7秒かけて減速していく
-    let tense = false
-    for (;;) {
-      const el = performance.now() - t0
-      if (el >= SPIN_MS - 60) break
-      const h = Math.min(1, el / SPIN_MS)
+    // STOP が押されるまで回り続ける。そのあいだは音楽に合わせて「ビンゴ、ビンゴー」の掛け声
+    stopReq.current = false
+    freeSpin.current = true
+    setStopping(false)
+    setPhase('spin')
+    void sound.startSpinMusic()
+    const t0 = performance.now()
+    while (!stopReq.current) {
+      const h = Math.min(0.6, ((performance.now() - t0) / 3000) * 0.6)
       setHeat(h)
       sound.setHeat(h)
-      if (!tense && el > SPIN_MS - 1000) {
+      setShown(pick(false))
+      sound.tick()
+      await sleep(55)
+    }
+    freeSpin.current = false
+
+    // STOP: 掛け声をやめ、ドラムロールで盛り上げながら3秒かけて減速
+    sound.stopChant()
+    sound.buildUp(STOP_MS)
+    const ts = performance.now()
+    let tense = false
+    for (;;) {
+      const el = performance.now() - ts
+      if (el >= STOP_MS - 60) break
+      const h = 0.6 + 0.4 * (el / STOP_MS)
+      setHeat(h)
+      sound.setHeat(h)
+      if (!tense && el > STOP_MS - 1000) {
         tense = true
         setPhase('tense')
       }
-      let pickN = rest[(Math.random() * rest.length) | 0]
-      if (rest.length > 1 && pickN === n && el > SPIN_MS - 1500) pickN = rest.find((x) => x !== n)!
-      setShown(pickN)
+      setShown(pick(el > STOP_MS - 1500))
       sound.tick()
-      await sleep(Math.min(tickInterval(el), SPIN_MS - el))
+      await sleep(Math.min(tickInterval(el), STOP_MS - el))
     }
-    await sleep(Math.max(0, t0 + SPIN_MS - performance.now()))
+    await sleep(Math.max(0, ts + STOP_MS - performance.now()))
 
     // 決定!
     setShown(n)
     setPhase('reveal')
+    setStopping(false)
     setRevealId((r) => r + 1)
     setHeat(0)
     sound.setHeat(0)
     sound.impact()
+    sound.endSpinMusic()
     burst('confetti', 70)
     setG((p) => ({ ...p, drawn: [...p.drawn, n] }))
-    setTimeout(() => sound.say(`${letterOf(n)}の${n}`), 450)
+    setTimeout(() => void sound.voice([`num-${n}`]), 450)
     await sleep(900)
     setPhase('idle')
     busy.current = false
   }, [celebrate, setG])
 
+  const stop = useCallback(() => {
+    if (!freeSpin.current || stopReq.current) return
+    stopReq.current = true
+    setStopping(true)
+  }, [])
+
   const callReach = () => {
     sound.reach()
-    sound.say('リーチーーーー！', { pitch: 2, rate: 0.9 })
+    void sound.voice(['reach'])
     setAlarm((a) => a + 1)
   }
   const callBingo = () => {
@@ -104,7 +139,7 @@ export default function App() {
     setG((p) => ({ ...p, winners: k }))
     setCelebrate(k)
     sound.fanfare()
-    sound.say(`ビンゴーーーー！ ${k}人目ーー！`, { pitch: 2, rate: 0.9 })
+    void sound.voice(k <= MAX_WINNER_CLIP ? ['bingo', `win-${k}`] : ['bingo'])
     burst('confetti')
     setTimeout(() => burst('confetti'), 900)
   }
@@ -115,12 +150,12 @@ export default function App() {
   /** 出た数字をまとめて読み上げる。読み上げ中に押すと止める */
   const readAll = () => {
     if (reading) {
-      sound.stopSpeech()
+      sound.stopVoice()
       return
     }
     sound.ensure()
     setReading(true)
-    sound.sayAll(readoutParts(gr.current.drawn), { rate: 1 }, () => setReading(false))
+    void sound.voice(readoutClips(gr.current.drawn), () => setReading(false))
   }
   const reset = () => {
     setG((p) => ({ ...p, drawn: [], winners: 0 }))
@@ -135,11 +170,12 @@ export default function App() {
       if (e.code !== 'Space') return
       if ((e.target as HTMLElement).closest('button,input,select,textarea')) return
       e.preventDefault()
-      void spin()
+      if (freeSpin.current) stop()
+      else void spin()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [spin])
+  }, [spin, stop])
 
   const spinning = phase === 'spin' || phase === 'tense'
   const done = g.drawn.length >= 75
@@ -174,8 +210,12 @@ export default function App() {
             <div className="flash" key={`f${revealId}`} aria-hidden />
           </div>
           <div className="meter" aria-hidden><i style={{ width: `${heat * 100}%` }} /></div>
-          <button className="start" onClick={() => void spin()} disabled={spinning || done}>
-            {done ? '全部出ました' : spinning ? 'まわってる…' : 'START'}
+          <button
+            className={`start${spinning ? ' stop' : ''}`}
+            onClick={() => (spinning ? stop() : void spin())}
+            disabled={stopping || phase === 'reveal' || (done && !spinning)}
+          >
+            {done && !spinning ? '全部出ました' : stopping ? 'とまるよ…' : spinning ? 'STOP' : 'START'}
           </button>
           <div className="ctrl">
             <button className="call reach" onClick={callReach}>リーチ!</button>
@@ -207,6 +247,8 @@ export default function App() {
           <Board drawn={g.drawn} />
         </section>
       </main>
+
+      <footer className="credit">音声: VOICEVOX:ずんだもん</footer>
 
       {celebrate !== null && (
         <div className="overlay" role="dialog" aria-modal="true" onClick={() => setCelebrate(null)}>

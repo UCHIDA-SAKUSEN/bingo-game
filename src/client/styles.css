@@ -88,12 +88,18 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @keyframes breathe{50%{box-shadow:0 6px 0 #8a5a00,0 0 40px rgb(255 210 63/.95)}}
 .start:active:not(:disabled){transform:translateY(5px);box-shadow:0 1px 0 #8a5a00}
 .start:disabled{opacity:.75}
+.start.stop{color:#fff;background:radial-gradient(circle at 50% 30%,#ff8aa0,#ff2d55 45%,#b0002a);border-color:#ffd0da;box-shadow:0 6px 0 #6a0018,0 0 28px rgb(255 45 85/.7)}
+.start.stop:not(:disabled){animation:stopPulse .5s ease-in-out infinite}
+@keyframes stopPulse{50%{box-shadow:0 6px 0 #6a0018,0 0 48px rgb(255 45 85/.95);transform:scale(1.02)}}
+.start.stop:active:not(:disabled){box-shadow:0 1px 0 #6a0018}
 .start.small{display:inline-block;width:auto;min-height:56px;font-size:22px;padding:0 32px;margin-top:8px}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ctrl button{flex:1 1 auto}
 .call{min-height:56px;font-size:22px;color:#fff;border:2px solid #fff4}
 .call.reach{background:linear-gradient(#ff9a3c,#e05a00)}
 .call.bingo{background:linear-gradient(#ff5a9a,#d0105a)}
+
+.credit{margin-top:32px;text-align:center;color:var(--mute);font-size:13px}
 
 /* 最近の数字・ボード */
 .side{display:grid;gap:10px;align-content:start}

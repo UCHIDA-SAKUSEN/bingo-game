@@ -1,0 +1,19 @@
+[project]
+name = "bingo-voice"
+version = "0.1.0"
+description = "ビンゴの読み上げ音声(VOICEVOX:ずんだもん)を生成する"
+requires-python = ">=3.10"
+dependencies = ["voicevox_core==0.17.1"]
+
+[tool.uv]
+package = false
+
+# PyPI のパッケージは Takumi Guard(悪性パッケージを遮断するプロキシ)経由でのみ取得する
+[[tool.uv.index]]
+name = "takumi-guard"
+url = "https://pypi.flatt.tech/simple/"
+default = true
+
+# VOICEVOX CORE は PyPI に無いため、公式 GitHub リリースの wheel を使う(SHA-256 は CHECKSUMS.txt)
+[tool.uv.sources]
+voicevox_core = { path = "vendor/voicevox_core-0.17.1-cp310-abi3-macosx_11_0_arm64.whl" }

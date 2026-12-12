@@ -1,0 +1,7 @@
+# VOICEVOX CORE 0.17.1 (https://github.com/VOICEVOX/voicevox_core/releases/tag/0.17.1)
+# GitHub のリリースに記録された SHA-256 と一致することを確認済み
+0ccc1c5260a9210e105134c58761dc6ae0f11b7a489de25d74408d45a2055e02  download-osx-arm64
+1c3a1c01aa41e560f704c4888d3fb93bf1ee1393cc5ee8417e2a6bd8ca26e2ef  voicevox_core-0.17.1-cp310-abi3-macosx_11_0_arm64.whl
+# 音声モデル (VOICEVOX/voicevox_vvm 0.17.1) 。GitHub のリリースに記録された SHA-256 と一致
+ecd35374d4182cd883cba5040376f7f888cc6ba248b1c2f4cea07cdb34bb1318  voicevox_core/models/vvms/0.vvm
+# 参考(ダウンローダーが公式 VOICEVOX/onnxruntime-builder から取得): 04661c9a1cd8f6b2884cc36270808d7b5ddef16637806f2a70eeeee428c37d03  voicevox_core/onnxruntime/lib/libvoicevox_onnxruntime.1.17.3.dylib

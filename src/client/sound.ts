@@ -1,6 +1,14 @@
 // 音はすべて Web Audio で合成する(音声ファイルなし)
 const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12)
 
+/** 音声ファイルの場所。拡張子がなければ mp3 */
+const voiceUrl = (name: string) => `/voice/${name.includes('.') ? name : `${name}.mp3`}`
+
+/** 回っている間の掛け声。tools/voice/generate.py の CHANT_BPM / CHANT_PRE とそろえること */
+export const CHANT_CLIP = 'chant.wav'
+const CHANT_BPM = 140
+const CHANT_PRE = 0.08
+
 type ToneOpt = { type?: OscillatorType; gain?: number; slide?: number; attack?: number; dest?: AudioNode }
 
 class Sound {
@@ -49,12 +57,15 @@ class Sound {
   setSe(on: boolean) {
     this.seOn = on
     if (this.ctx) this.se.gain.value = on ? 1 : 0
-    if (!on) this.stopSpeech()
+    if (!on) {
+      this.stopVoice()
+      this.chanting = false
+    }
   }
   setBgm(on: boolean) {
     this.bgmOn = on
     if (on) this.startBgm()
-    else this.stopBgm()
+    else if (!this.spinMusic) this.stopBgm() // 回っている間は止めない(決まったら止まる)
   }
 
   private get now() {
@@ -186,105 +197,174 @@ class Sound {
     this.hiss(s + 2.25, 1.8, 0.4, 5000, 'highpass', this.se)
   }
 
-  // ---- 読み上げ ----
-  /** 再生中の発話。参照を持っておかないと Chrome で途中で消えることがある */
-  private queue: SpeechSynthesisUtterance[] = []
-  private sayTimer: number | undefined
-  private duckTimer: number | undefined
-  private onDone: (() => void) | null = null
-
-  /** 日本語の声を選ぶ(端末に入っているもの優先)。見つからなければ lang 任せ */
-  private jaVoice() {
-    const vs = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith('ja'))
-    return vs.find((v) => v.localService && /Kyoko|O-ren|Otoya|Haruka|Ayumi|Nanami/.test(v.name))
-      ?? vs.find((v) => v.localService) ?? vs[0] ?? null
-  }
+  // ---- 声(VOICEVOX:ずんだもん で作った音声ファイルを再生) ----
+  private voiceGain!: GainNode
+  private clips = new Map<string, Promise<AudioBuffer | null>>()
+  private playing: AudioBufferSourceNode[] = []
+  private voiceDone: (() => void) | null = null
+  private voiceToken = 0
 
   /** 声が埋もれないよう、話している間だけ効果音とBGMを下げる */
   private duck(on: boolean) {
-    clearTimeout(this.duckTimer)
     if (!this.ctx) return
     const t = this.now
     this.se.gain.setTargetAtTime(this.seOn ? (on ? 0.3 : 1) : 0, t, 0.08)
     this.bgm.gain.setTargetAtTime(on ? 0.08 : 0.3, t, 0.08)
-    // end イベントが来ない環境のための保険
-    if (on) this.duckTimer = window.setTimeout(() => this.duck(false), 15000)
   }
 
-  /** 読み上げが終わった(または止めた)ときの後片付け */
-  private finish() {
-    this.queue = []
-    this.duck(false)
-    const cb = this.onDone
-    this.onDone = null
-    cb?.()
+  /** 音声ファイルを読み込んでおく(public/voice/<name>.mp3) */
+  preload(names: string[]) {
+    for (const n of names) {
+      // 音の準備(AudioContext)ができる前は、ファイルの取得だけ先に済ませてブラウザのキャッシュに載せる
+      if (this.ctx) void this.clip(n)
+      else void fetch(voiceUrl(n)).catch(() => {})
+    }
   }
 
-  /**
-   * 複数の文を順に読み上げる。新しい読み上げは前の読み上げを止める。
-   * pitch は 0〜2(2 が最も高い)。rate は 1 が標準の速さ。
-   */
-  sayAll(parts: string[], { pitch = 1.2, rate = 1.05 }: { pitch?: number; rate?: number } = {}, onDone?: () => void) {
-    if (!this.seOn || !('speechSynthesis' in window) || !parts.length) {
+  private clip(name: string) {
+    let p = this.clips.get(name)
+    if (!p) {
+      p = fetch(voiceUrl(name))
+        .then((r) => {
+          if (!r.ok) throw new Error(String(r.status))
+          return r.arrayBuffer()
+        })
+        .then((b) => (this.ensure() ? this.ctx!.decodeAudioData(b) : null))
+        .catch(() => {
+          this.clips.delete(name) // 失敗したら次回また取りに行く
+          return null
+        })
+      this.clips.set(name, p)
+    }
+    return p
+  }
+
+  /** 音声ファイルを順につなげて再生する。新しい再生は前の再生を止める */
+  async voice(names: string[], onDone?: () => void) {
+    this.stopVoice()
+    const ctx = this.ensure()
+    if (!ctx || !this.seOn || !names.length) {
       onDone?.()
       return
     }
-    try {
-      clearTimeout(this.sayTimer)
-      // Chrome は cancel() の直後に speak() すると発話が捨てられることがあるので少し待つ
-      const busy = speechSynthesis.speaking || speechSynthesis.pending
-      this.stopSpeech()
-      this.onDone = onDone ?? null
-      this.sayTimer = window.setTimeout(() => {
-        const v = this.jaVoice()
-        this.queue = parts.map((text, i) => {
-          const u = new SpeechSynthesisUtterance(text)
-          u.lang = 'ja-JP'
-          if (v) u.voice = v
-          u.rate = rate
-          u.pitch = pitch
-          u.volume = 1
-          u.onstart = () => this.duck(true)
-          const isLast = i === parts.length - 1
-          u.onend = () => {
-            if (isLast && this.queue.includes(u)) this.finish()
-          }
-          u.onerror = () => {
-            if (this.queue.includes(u)) this.finish()
-          }
-          return u
-        })
-        speechSynthesis.resume() // 一時停止のまま固まっている状態を解除
-        for (const u of this.queue) speechSynthesis.speak(u)
-      }, busy ? 120 : 0)
-    } catch {
-      onDone?.()
+    const token = ++this.voiceToken
+    this.voiceDone = onDone ?? null
+    const bufs = await Promise.all(names.map((n) => this.clip(n)))
+    if (token !== this.voiceToken) return // 待っている間に止められた
+    const list = bufs.filter((b): b is AudioBuffer => !!b)
+    if (!list.length) {
+      this.finishVoice()
+      return
     }
+    if (!this.voiceGain) {
+      this.voiceGain = ctx.createGain()
+      this.voiceGain.gain.value = 1.4
+      this.voiceGain.connect(this.master)
+    }
+    this.duck(true)
+    let at = ctx.currentTime + 0.02
+    this.playing = list.map((buf, i) => {
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(this.voiceGain)
+      src.start(at)
+      at += buf.duration
+      if (i === list.length - 1) {
+        src.onended = () => {
+          if (token === this.voiceToken) this.finishVoice()
+        }
+      }
+      return src
+    })
   }
 
-  say(text: string, opt?: { pitch?: number; rate?: number }) {
-    this.sayAll([text], opt)
+  private finishVoice() {
+    this.playing = []
+    this.duck(false)
+    const cb = this.voiceDone
+    this.voiceDone = null
+    cb?.()
   }
 
-  /** 読み上げを止める */
-  stopSpeech() {
-    clearTimeout(this.sayTimer)
-    if (!('speechSynthesis' in window)) return
-    const had = this.queue.length > 0 || this.onDone !== null
-    this.queue = []
-    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel()
-    if (had) this.finish()
+  // ---- 回っている間の音楽と掛け声 ----
+  /** 回転中の音楽を鳴らしているか(BGM がオフでも回っている間は鳴らす) */
+  private spinMusic = false
+  /** 毎小節の頭で掛け声を鳴らすか */
+  private chanting = false
+  private chantBuf: AudioBuffer | null = null
+
+  /**
+   * START: ビートを頭から始め、毎小節の頭で「ビンゴ、ビンゴー」を鳴らす。
+   * 掛け声は CHANT_BPM の1小節ちょうどの長さで作ってある(tools/voice/generate.py)。
+   */
+  async startSpinMusic() {
+    const ctx = this.ensure()
+    if (!ctx) return
+    this.spinMusic = true
+    this.chanting = true
+    this.chantBuf = await this.clip(CHANT_CLIP)
+    if (!this.chanting) return // 読み込み中に STOP された
+    // 拍の頭をそろえ直して、押した瞬間からビートが始まるようにする
+    this.step = 0
+    this.nextTime = ctx.currentTime + 0.12
+    this.bgm.gain.setTargetAtTime(0.22, ctx.currentTime, 0.05) // 掛け声が聞こえるよう少し下げる
+    this.runScheduler()
+  }
+
+  /** STOP: 掛け声をやめる(音楽は決まるまで続く) */
+  stopChant() {
+    this.chanting = false
+    if (this.ctx) this.bgm.gain.setTargetAtTime(0.3, this.ctx.currentTime, 0.1)
+  }
+
+  /** 数字が決まった: BGM がオフならここで音楽を止める */
+  endSpinMusic() {
+    this.chanting = false
+    this.spinMusic = false
+    if (!this.bgmOn) this.stopBgm()
+  }
+
+  private playChant(t: number) {
+    const ctx = this.ctx
+    if (!ctx || !this.chantBuf || !this.seOn) return
+    const src = ctx.createBufferSource()
+    src.buffer = this.chantBuf
+    const g = ctx.createGain()
+    g.gain.value = 1.5
+    src.connect(g).connect(this.master)
+    // 音の頭の前に置いた無音のぶんだけ早く鳴らして、最初の「ビ」を拍の頭に合わせる
+    src.start(Math.max(ctx.currentTime, t - CHANT_PRE))
+  }
+
+  /** 再生中の声を止める */
+  stopVoice() {
+    this.voiceToken++
+    const had = this.playing.length > 0 || this.voiceDone !== null
+    for (const s of this.playing) {
+      s.onended = null
+      try {
+        s.stop()
+      } catch {
+        /* 開始前 */
+      }
+    }
+    if (had) this.finishVoice()
   }
 
   // ---- BGM: 16分刻みのステップシーケンサー ----
   startBgm() {
-    if (!this.bgmOn || !this.ensure() || this.bgmTimer) return
-    this.nextTime = this.now + 0.05
+    if (!this.bgmOn) return
+    this.runScheduler()
+  }
+
+  private runScheduler() {
+    if (!this.ensure() || this.bgmTimer) return
+    if (this.nextTime < this.now) this.nextTime = this.now + 0.05
     this.bgmTimer = window.setInterval(() => {
       while (this.nextTime < this.now + 0.12) {
         this.playStep(this.step, this.nextTime)
-        // 回転中はテンポが上がる
-        const bpm = 124 + this.heat * 36
+        // 掛け声の間はテンポを固定。STOP 後は盛り上がりに合わせてテンポが上がる
+        const bpm = this.chanting ? CHANT_BPM : 124 + this.heat * 36
         this.nextTime += 60 / bpm / 4
         this.step++
       }
@@ -302,6 +382,7 @@ class Sound {
     const chord = bar === 0 ? [0, 3, 7, 12] : [0, 4, 7, 12]
     const b = this.bgm
     const h = this.heat
+    if (this.chanting && s === 0) this.playChant(t)
     if (this.building && h > 0.85) {
       // 決まる直前は音楽を引いて、静けさでじらす
       if (s % 8 === 0) this.tone(mtof(root - 12), t, 0.6, { type: 'sawtooth', gain: 0.05, dest: b })
@@ -324,9 +405,3 @@ class Sound {
 }
 
 export const sound = new Sound()
-
-// 声の一覧は非同期に読み込まれるので、最初の読み上げに間に合うよう先に読んでおく
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  speechSynthesis.getVoices()
-  speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices())
-}
