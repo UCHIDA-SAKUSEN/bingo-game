@@ -1,3 +1,10 @@
+/* フォントは画面で使う文字だけを抜き出して同梱している(オフラインでも使えるように)。
+   文言を変えたら tools/fonts で作り直すこと */
+@font-face{font-family:"Bungee";src:url(/fonts/bungee.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(/fonts/mplus-rounded-500.woff2) format("woff2");font-weight:100 600;font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(/fonts/mplus-rounded-800.woff2) format("woff2");font-weight:700 850;font-display:swap}
+@font-face{font-family:"M PLUS Rounded 1c";src:url(/fonts/mplus-rounded-900.woff2) format("woff2");font-weight:851 1000;font-display:swap}
+
 /* ナイトショーのステージ
    主役はステージ中央のボールひとつ。回るほど光と音が加速し、決まった瞬間にステージ全体が列の色で弾ける。
    そのボールがレールに転がり、掲示板のランプが灯る、という一続きの動きで「何が起きたか」を見せる。
@@ -266,6 +273,17 @@ main{display:grid;gap:14px;margin-top:10px}
 .switch[aria-checked="true"]{background:var(--bulb);border-color:#fff3b8}
 .switch[aria-checked="true"]:hover:not(:disabled){background:#fff0a0}
 .switch[aria-checked="true"] i{translate:28px 0;background:#2a1600}
+/* オフラインで使う */
+.offline{margin-top:18px;padding:16px;border-radius:18px;background:rgb(255 255 255/.06)}
+.offline h3{margin:0 0 4px;font-size:18px;font-weight:800}
+.offline p{margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--mute)}
+.offline .status{color:var(--ink);font-weight:800}
+.offline .note{margin:12px 0 0}
+.meter{height:10px;margin:4px 0 8px;border-radius:99px;background:rgb(255 255 255/.1);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--ice),var(--bulb));transition:width .2s}
+.offline button{width:100%;margin-top:4px}
+.offline .dl{background:rgb(54 227 255/.16);border-color:rgb(54 227 255/.55)}
+.offline .install{margin-top:10px;background:var(--bulb);border-color:#fff3b8;color:#2a1600}
 
 /* ---- ビンゴ: 大当たり ---- */
 .jackpot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;overflow:hidden;

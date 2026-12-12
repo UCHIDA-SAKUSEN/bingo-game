@@ -1,0 +1,15 @@
+[project]
+name = "bingo-fonts"
+version = "0.1.0"
+description = "画面で使う文字だけを抜き出した小さなフォント(woff2)を作る"
+requires-python = ">=3.10"
+dependencies = ["fonttools[woff]==4.60.1"]
+
+[tool.uv]
+package = false
+
+# PyPI のパッケージは Takumi Guard(悪性パッケージを遮断するプロキシ)経由でのみ取得する
+[[tool.uv.index]]
+name = "takumi-guard"
+url = "https://pypi.flatt.tech/simple/"
+default = true

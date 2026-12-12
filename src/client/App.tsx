@@ -3,6 +3,7 @@ import { COLS, MAX_WINNER_CLIP, READOUT_VOICES, STOP_MS, TOTAL, decoy, drawNext,
 import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
+import Offline from './components/Offline'
 
 type Saved = { drawn: number[]; winners: number; se: boolean; bgm: boolean; randomVoice: boolean }
 type Phase = 'idle' | 'spin' | 'tense' | 'reveal'
@@ -374,6 +375,7 @@ export default function App() {
                   onClick={() => setG((p) => ({ ...p, randomVoice: !p.randomVoice }))}><i /></button>
               </li>
             </ul>
+            <Offline randomVoice={g.randomVoice} />
           </section>
         </div>
       )}

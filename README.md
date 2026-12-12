@@ -25,3 +25,21 @@ npm run build    # 型チェック + dist/ に出力
 npm run deploy   # ビルドして Cloudflare にデプロイ (要 npx wrangler login)
 npm start        # Node で本番ビルドを配信 http://localhost:3000 (PORT で変更可)
 ```
+
+## オフラインで使う(PWA)
+
+- Android の Chrome では、メニューの「ホーム画面に追加」か、設定画面の「ホーム画面にインストール」でアプリとして入れられる
+- 設定画面の「音声をダウンロード」で音声を端末に保存すると、ネットにつながっていなくても使える
+  (ずんだもんと共通の音声で約5MB。声をランダムにしているときは4人ぶんで約13MB)
+- 画面のファイル(HTML・JS・CSS・フォント・アイコン)は、一度開いたときに自動で保存される
+- 仕組み: ビルド時に `vite.config.ts` の offline プラグインが `dist/sw.js`(Service Worker)と
+  `dist/offline.json`(保存する音声の一覧)を作る。デプロイのたびに新しい版へ入れ替わる
+
+## フォント
+
+画面で使う文字だけを抜き出したフォントを `public/fonts` に同梱している(オフラインで使うため)。
+画面の文言を変えたら作り直すこと:
+
+```sh
+cd tools/fonts && uv run python build.py
+```
