@@ -54,9 +54,36 @@ main{display:grid;gap:14px;margin-top:10px}
 .gear:hover svg{rotate:60deg}
 
 /* ---- ステージ ---- */
-.stage{position:relative;height:clamp(280px,calc(100svh - 318px),700px);border-radius:32px;overflow:hidden;container-type:size;isolation:isolate;
+.stage{position:relative;height:clamp(260px,calc(100svh - 350px),680px);border-radius:24px;overflow:hidden;container-type:size;isolation:isolate;
   background:radial-gradient(ellipse 60% 55% at 50% 44%,color-mix(in srgb,var(--c) 34%,var(--night)),var(--deep) 75%);
   box-shadow:inset 0 0 0 3px rgb(255 255 255/.08),inset 0 -40px 80px rgb(0 0 0/.6),0 24px 60px rgb(0 0 0/.5)}
+/* ステージの額縁と、まわりの電球 */
+.frame{position:relative;padding:16px;border-radius:36px;
+  background:linear-gradient(180deg,#4a1670,#22093a);
+  box-shadow:inset 0 0 0 2px rgb(255 225 106/.45),inset 0 0 0 7px rgb(0 0 0/.35),0 24px 60px rgb(0 0 0/.5)}
+.bulbs{position:absolute;inset:0;pointer-events:none;--lit:var(--bulb);--period:1.2s}
+.bulbs .side{position:absolute;display:flex;justify-content:space-between}
+.bulbs .t,.bulbs .b{left:30px;right:30px;height:10px}
+.bulbs .t{top:3px}.bulbs .b{bottom:3px;flex-direction:row-reverse}
+.bulbs .l,.bulbs .r{top:30px;bottom:30px;width:10px;flex-direction:column}
+.bulbs .r{right:3px}.bulbs .l{left:3px;flex-direction:column-reverse}
+.bulbs i{width:10px;height:10px;border-radius:50%;background:#5a3a1c;box-shadow:inset 0 -2px 2px rgb(0 0 0/.4);
+  animation:bulb-chase var(--period) steps(1) infinite}
+.bulbs i:nth-child(3n+2){animation-delay:calc(var(--period) / -3)}
+.bulbs i:nth-child(3n){animation-delay:calc(var(--period) / -1.5)}
+@keyframes bulb-chase{
+  0%{background:radial-gradient(circle at 40% 35%,#fff 0 25%,var(--lit) 60%);box-shadow:0 0 6px 2px var(--lit),0 0 16px color-mix(in srgb,var(--lit),transparent 40%)}
+  33.4%,100%{background:#5a3a1c;box-shadow:inset 0 -2px 2px rgb(0 0 0/.4)}}
+/* 回っている間は速く流れ、止める直前はさらに速く */
+.ph-spin .bulbs{--period:.42s}
+.ph-tense .bulbs,.stopping .bulbs{--period:.24s;--lit:#fff2a8}
+/* 決まった瞬間: 列の色で一斉に点滅 */
+.ph-reveal .bulbs i{--lit:var(--c);animation:bulb-flash .16s steps(1) 10,bulb-chase 1.2s steps(1) 1.6s infinite}
+.ph-reveal .bulbs i:nth-child(3n+2){animation-delay:0s,1.2s}
+.ph-reveal .bulbs i:nth-child(3n){animation-delay:0s,.8s}
+@keyframes bulb-flash{
+  0%{background:radial-gradient(circle at 40% 35%,#fff 0 25%,var(--lit) 60%);box-shadow:0 0 8px 3px var(--lit),0 0 22px var(--lit)}
+  50%,100%{background:#5a3a1c;box-shadow:none}}
 .ph-tense .stage{background:radial-gradient(ellipse 40% 45% at 50% 44%,color-mix(in srgb,var(--c) 22%,#000),#000 70%)}
 
 /* 光の筋: ふだんはゆっくり、回るほど明るく速く、決まると列の色で弾ける */
@@ -264,7 +291,11 @@ canvas.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 
 /* ---- 狭い画面 ---- */
 @media(max-width:760px){
-  .stage{height:clamp(300px,52svh,460px);border-radius:24px}
+  .stage{height:clamp(280px,49svh,440px);border-radius:18px}
+  .frame{padding:12px;border-radius:28px}
+  .bulbs .t,.bulbs .b{left:22px;right:22px;height:8px}.bulbs .l,.bulbs .r{top:22px;bottom:22px;width:8px}
+  .bulbs .t{top:2px}.bulbs .b{bottom:2px}.bulbs .l{left:2px}.bulbs .r{right:2px}
+  .bulbs i{width:8px;height:8px}
   .rail{height:68px;padding:0 12px;gap:8px}
   .mini{width:46px;height:46px;font-size:16px}.mini:first-child{width:54px;height:54px;font-size:19px}
   .floor{bottom:74px}
@@ -281,5 +312,6 @@ canvas.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   .lamp{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){
+  .bulbs i{animation:none!important;background:var(--bulb);box-shadow:0 0 6px var(--bulb)}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }

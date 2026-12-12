@@ -245,6 +245,7 @@ export default function App() {
 
       <main>
         {/* ステージ: 主役のボール。回っている間はスポットライトが走り、決まるとステージ全体が列の色で弾ける */}
+        <div className="frame">
         <section className="stage" aria-label="抽選">
           <div className="rays" key={phase === 'reveal' ? `rays${revealId}` : 'rays'} aria-hidden />
           <div className="spots" aria-hidden><i /><i /><i /></div>
@@ -270,6 +271,15 @@ export default function App() {
               : <li className="hint">START を押して、最初の数字を出しましょう</li>}
           </ol>
         </section>
+          {/* 枠のまわりの電球。ふだんはゆっくり流れ、回ると速く、決まると列の色で一斉に点滅する */}
+          <div className="bulbs" aria-hidden key={phase === 'reveal' ? `bulbs${revealId}` : 'bulbs'}>
+            {(['t', 'r', 'b', 'l'] as const).map((side) => (
+              <div className={`side ${side}`} key={side}>
+                {[...Array(side === 't' || side === 'b' ? 26 : 10)].map((_, i) => <i key={i} />)}
+              </div>
+            ))}
+          </div>
+        </div>
 
         <div className="console">
           <button
