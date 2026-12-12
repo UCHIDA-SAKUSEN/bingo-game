@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { COLS, MAX_WINNER_CLIP, STOP_MS, letterOf, readoutClips, tickInterval } from './game'
+import { COLS, MAX_WINNER_CLIP, READOUT_VOICES, STOP_MS, letterOf, readoutClips, tickInterval, type ReadItem } from './game'
 import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
@@ -38,10 +38,40 @@ export default function App() {
   const [celebrate, setCelebrate] = useState<number | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const [reading, setReading] = useState(false)
+  const [now, setNow] = useState<ReadItem | null>(null)
   const [settings, setSettings] = useState(false)
   const [boardOpen, setBoardOpen] = useState(false)
 
   useEffect(() => { sound.setSe(g.se) }, [g.se])
+
+  // iPhone などで、しばらくすると音が鳴らなくなるのを防ぐ
+  // - 操作のたび・画面に戻ったときに、止まった音を再開する
+  // - 開いている間は画面が自動でロックされないようにする(ロックされると音が止まる)
+  useEffect(() => {
+    type Lock = { release: () => Promise<void>; released: boolean }
+    let lock: Lock | null = null
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Lock> } }
+    const keepAwake = () => {
+      if (!nav.wakeLock || document.visibilityState !== 'visible' || (lock && !lock.released)) return
+      nav.wakeLock.request('screen').then((l) => { lock = l }, () => {})
+    }
+    const onAct = () => {
+      sound.wake()
+      keepAwake()
+    }
+    const onVis = () => {
+      if (document.visibilityState === 'visible') onAct()
+    }
+    const opts = { capture: true, passive: true }
+    for (const t of ['pointerdown', 'touchend', 'keydown'] as const) addEventListener(t, onAct, opts)
+    document.addEventListener('visibilitychange', onVis)
+    keepAwake()
+    return () => {
+      for (const t of ['pointerdown', 'touchend', 'keydown'] as const) removeEventListener(t, onAct, opts)
+      document.removeEventListener('visibilitychange', onVis)
+      void lock?.release()
+    }
+  }, [])
   // 掛け声と司会ボタンの声はすぐ鳴らせるよう先に取得しておく
   useEffect(() => { sound.preload([CHANT_CLIP, 'bingo', 'win-1', 'win-2', 'win-3']) }, [])
 
@@ -152,7 +182,18 @@ export default function App() {
     }
     sound.ensure()
     setReading(true)
-    void sound.voice(readoutClips(gr.current.drawn), () => setReading(false))
+    // 読み上げるたびに声をランダムに選ぶ
+    const voice = READOUT_VOICES[(Math.random() * READOUT_VOICES.length) | 0]
+    const list = readoutClips(gr.current.drawn, voice)
+    setNow(null)
+    void sound.voice(
+      list.map((x) => x.clip),
+      () => {
+        setReading(false)
+        setNow(null)
+      },
+      (i) => setNow(list[i].item),
+    )
   }
   const reset = () => {
     setG((p) => ({ ...p, drawn: [], winners: 0 }))
@@ -268,7 +309,23 @@ export default function App() {
                 <button className="close" aria-label="出た数字を閉じる" autoFocus onClick={() => setBoardOpen(false)}>✕</button>
               </div>
             </div>
-            <Board drawn={g.drawn} />
+            {/* 読み上げ中は、いま読んでいるものを大きく出す */}
+            {reading && (
+              <div className="now" aria-live="polite">
+                {now?.kind === 'num' ? (
+                  <span key={now.n} className={`now-ball L-${letterOf(now.n)}`}><b>{letterOf(now.n)}</b>{now.n}</span>
+                ) : now?.kind === 'col' ? (
+                  <span key={now.letter} className={`now-col L-${now.letter}`}>{now.letter}<small>の列</small></span>
+                ) : now?.kind === 'total' ? (
+                  <span key="total" className="now-text">全部で <b>{now.count}</b> 個</span>
+                ) : now?.kind === 'end' ? (
+                  <span key="end" className="now-text">以上です</span>
+                ) : (
+                  <span className="now-text muted">読み上げの準備中…</span>
+                )}
+              </div>
+            )}
+            <Board drawn={g.drawn} reading={now?.kind === 'num' ? now.n : now?.kind === 'col' ? now.letter : undefined} />
           </section>
         </div>
       )}

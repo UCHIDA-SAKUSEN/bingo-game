@@ -23,14 +23,30 @@ export const MAX_WINNER_CLIP = 30
  * 出た数字のまとめ読みに使う音声ファイル名の並び。列ごとに小さい順。
  * 「出た数字は、全部で12個です」「ビー」「3」「12」…「以上です」
  */
-export function readoutClips(drawn: number[]) {
+/** 出た数字のまとめ読みの声。tools/voice/generate.py の READOUT_VOICES とそろえること(ずんだもんは接頭辞なし) */
+export const READOUT_VOICES = ['', 'metan/', 'kurono/', 'kenzaki/']
+
+/** 読み上げ中に画面に出すもの */
+export type ReadItem =
+  | { kind: 'total'; count: number }
+  | { kind: 'col'; letter: string }
+  | { kind: 'num'; n: number }
+  | { kind: 'end' }
+
+/**
+ * 出た数字のまとめ読み。「全部で12個です」「ビー」「3」「12」…「以上です」の順に、
+ * 再生する音声(voice: 声の接頭辞)と、そのとき画面に出すものを返す
+ */
+export function readoutClips(drawn: number[], voice = ''): { clip: string; item: ReadItem }[] {
   if (!drawn.length) return []
   const sorted = [...drawn].sort((a, b) => a - b)
-  const clips = [`total-${drawn.length}`]
+  const out: { clip: string; item: ReadItem }[] = [{ clip: `${voice}total-${drawn.length}`, item: { kind: 'total', count: drawn.length } }]
   for (const L of COLS) {
     const nums = sorted.filter((n) => letterOf(n) === L)
-    if (nums.length) clips.push(`col-${L}`, ...nums.map((n) => `n-${n}`))
+    if (!nums.length) continue
+    out.push({ clip: `${voice}col-${L}`, item: { kind: 'col', letter: L } })
+    for (const n of nums) out.push({ clip: `${voice}n-${n}`, item: { kind: 'num', n } })
   }
-  clips.push('end')
-  return clips
+  out.push({ clip: `${voice}end`, item: { kind: 'end' } })
+  return out
 }

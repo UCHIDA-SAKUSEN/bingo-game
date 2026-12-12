@@ -41,6 +41,9 @@ CHORUS = [
     (KENZAKI, 0.0, 1.5, 6, 0.75, 0.65),
 ]
 
+# 出た数字のまとめ読みの声。src/client/game.ts の READOUT_VOICES とそろえること
+READOUT_VOICES = {"": ZUNDAMON, "metan/": METAN, "kurono/": KURONO, "kenzaki/": KENZAKI}
+
 LETTERS = {"B": "ビー", "I": "アイ", "N": "エヌ", "G": "ジー", "O": "オー"}
 MAX_WINNERS = 30
 # 掛け声のテンポと、音の頭の前に置く無音(秒)。src/client/sound.ts の同名の値とそろえること
@@ -104,13 +107,15 @@ def clips() -> list[Clip]:
         c.append(Clip(f"chant-part-{i}", CHANT_TEXT, pitch=pitch, intonation=inton,
                       beat_bpm=CHANT_BPM, fmt="part", speaker=spk))
     # 出た数字のまとめ読み: 「出た数字は、全部で12個です」「ビー」「3」「12」…「以上です」
-    for n in range(1, 76):
-        c.append(Clip(f"total-{n}", f"出た数字は、全部で{n}個です", tail=0.25))
-    for letter, kana in LETTERS.items():
-        c.append(Clip(f"col-{letter}", kana, pitch=0.03, tail=0.15))
-    for n in range(1, 76):
-        c.append(Clip(f"n-{n}", str(n), tail=0.12))
-    c.append(Clip("end", "以上です"))
+    # 読み上げるたびに声をランダムに選ぶので、READOUT_VOICES の4人ぶん作る(ずんだもんは接頭辞なし)
+    for prefix, spk in READOUT_VOICES.items():
+        for n in range(1, 76):
+            c.append(Clip(f"{prefix}total-{n}", f"出た数字は、全部で{n}個です", tail=0.25, speaker=spk))
+        for letter, kana in LETTERS.items():
+            c.append(Clip(f"{prefix}col-{letter}", kana, pitch=0.03, tail=0.15, speaker=spk))
+        for n in range(1, 76):
+            c.append(Clip(f"{prefix}n-{n}", str(n), tail=0.12, speaker=spk))
+        c.append(Clip(f"{prefix}end", "以上です", speaker=spk))
     return c
 
 
@@ -249,8 +254,9 @@ def main() -> None:
                 (OUT / f"{clip.name}.wav").write_bytes(data)
                 print(f"\r{i}/{len(all_clips)} {clip.name}      ", end="", flush=True)
                 continue
-            wav = Path(tmp) / f"{clip.name}.wav"
+            wav = Path(tmp) / f"{clip.name.replace('/', '_')}.wav"
             wav.write_bytes(data)
+            (OUT / f"{clip.name}.mp3").parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav),
                  # 弱いところ(語尾や「オー」)が埋もれないよう軽く圧縮し、どの音声も同じくらいの大きさにそろえる
