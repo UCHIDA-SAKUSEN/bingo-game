@@ -377,6 +377,16 @@ class Sound {
     this.bgmTimer = undefined
   }
 
+  /** 大勢の手拍子。何人ぶんかの短いノイズを少しずつずらして重ね、最後に部屋の響きを足す */
+  private clap(t: number, amount: number) {
+    const b = this.bgm
+    for (let i = 0; i < 6; i++) {
+      const dt = Math.random() * 0.018
+      this.hiss(t + dt, 0.05 + Math.random() * 0.03, (0.22 + Math.random() * 0.1) * amount, 900 + Math.random() * 1400, 'bandpass', b)
+    }
+    this.hiss(t + 0.01, 0.18, 0.09 * amount, 1600, 'bandpass', b)
+  }
+
   /** 掛け声の間のノリノリなビート(4つ打ち・手拍子・裏のハット・跳ねるベース・コードの刻み) */
   private playHype(step: number, t: number) {
     const s = step % 16
@@ -385,7 +395,7 @@ class Sound {
     const chord = bar === 0 ? [0, 3, 7] : [0, 4, 7]
     const b = this.bgm
     if (s % 4 === 0) this.kick(t)
-    if (s === 4 || s === 12) this.hiss(t, 0.16, 0.5, 1500, 'bandpass', b) // 手拍子
+    if (s % 4 === 0) this.clap(t, s === 4 || s === 12 ? 1 : 0.8) // みんなの手拍子(1拍ずつ)
     if (s % 4 === 2) this.hiss(t, 0.12, 0.22, 7000, 'highpass', b) // 裏のオープンハット
     else this.hiss(t, 0.025, 0.07, 11000, 'highpass', b) // 16分のハット
     // 2小節目の最後の拍はスネアの連打で次の掛け声へつなぐ

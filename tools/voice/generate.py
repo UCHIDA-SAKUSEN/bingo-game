@@ -54,8 +54,13 @@ CHANT_RHYTHM = [
     1, 1, 1, 1, 1, 1, 1, "、",      # ビ イ ン ゴ ビ ン ゴ！ (8分休符)
     1, 1, 1, 1, 1, 1, 1, 0.75,      # ビ ン ゴ オ ビ ン ゴ オ！
 ]
-# 「！」のところ(句の最後の音)は声を張って少し上げる
-CHANT_LIFT = {6: 0.25, 14: 0.15, 15: 0.25}
+# 「ビーンゴビンゴ！」の最後の「ゴ！」は声を張って少し上げる
+CHANT_LIFT = {6: 0.25}
+# 「ビンゴービンゴー」の音程。それぞれ ビ→ ン→ ゴー↘ (句のいちばん高い音からの差)
+CHANT_MELODY = {
+    7: 0.0, 8: 0.0, 9: -0.1, 10: -0.45,    # ビ ン ゴ オ
+    11: 0.0, 12: 0.0, 13: -0.1, 14: -0.5,  # ビ ン ゴ オ
+}
 
 
 def letter_of(n: int) -> str:
@@ -131,6 +136,11 @@ def fit_to_beat(q, bpm: float) -> None:
                                  vowel="pau", vowel_length=eighth, pitch=0.0)
             used += eighth
     assert next(rhythm, None) is None, "CHANT_RHYTHM の数が音の数と合っていない"
+    moras = [m for ap in q.accent_phrases for m in ap.moras]
+    top = max(moras[k].pitch for k in CHANT_MELODY)
+    for k, d in CHANT_MELODY.items():
+        if moras[k].pitch > 0:  # 無声化した音はそのまま
+            moras[k].pitch = top + d
     q.post_phoneme_length = CHANT_BARS * 8 * eighth - used
 
 
