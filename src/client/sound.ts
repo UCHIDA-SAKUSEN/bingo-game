@@ -6,6 +6,10 @@ const voiceUrl = (name: string) => `/voice/${name.includes('.') ? name : `${name
 
 /** 回っている間の掛け声。tools/voice/generate.py の CHANT_BPM / CHANT_PRE とそろえること */
 export const CHANT_CLIP = 'chant.wav'
+/** デコード済みの音声を何本まで残しておくか */
+const CLIP_CACHE = 40
+/** キャッシュから消さない音声(何度も使う掛け声と司会の声) */
+const KEEP = new Set([CHANT_CLIP, 'bingo'])
 const CHANT_BPM = 150
 /** 掛け声1回ぶんの小節数 */
 const CHANT_BARS = 2
@@ -255,9 +259,18 @@ class Sound {
     }
   }
 
+  /**
+   * 音声を取得してデコードする。デコード後の音声は 1 本 200〜700KB になるので、
+   * 最近使った CLIP_CACHE 本だけを残す(全部残すと1回のゲームで数十MBになり、iPhone で落ちることがある)。
+   * 掛け声と司会の声は何度も使うので消さない。
+   */
   private clip(name: string) {
     let p = this.clips.get(name)
-    if (!p) {
+    if (p) {
+      // 使ったものを一番新しい位置へ(Map は入れた順を覚えている)
+      this.clips.delete(name)
+      this.clips.set(name, p)
+    } else {
       p = fetch(voiceUrl(name))
         .then((r) => {
           if (!r.ok) throw new Error(String(r.status))
@@ -269,6 +282,10 @@ class Sound {
           return null
         })
       this.clips.set(name, p)
+      for (const k of this.clips.keys()) {
+        if (this.clips.size <= CLIP_CACHE) break
+        if (!KEEP.has(k) && !k.startsWith('win-')) this.clips.delete(k)
+      }
     }
     return p
   }

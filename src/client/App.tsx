@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { COLS, MAX_WINNER_CLIP, READOUT_VOICES, STOP_MS, letterOf, readoutClips, tickInterval, type ReadItem } from './game'
+import { COLS, MAX_WINNER_CLIP, READOUT_VOICES, STOP_MS, TOTAL, decoy, drawNext, letterOf, readoutClips, remaining, sanitizeDrawn, tickInterval, type ReadItem } from './game'
 import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
@@ -14,7 +14,15 @@ function load(): Saved {
   const base: Saved = { drawn: [], winners: 0, se: true, bgm: true, randomVoice: false }
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '')
-    if (s && Array.isArray(s.drawn)) return { ...base, ...s }
+    if (s && Array.isArray(s.drawn)) {
+      return {
+        drawn: sanitizeDrawn(s.drawn),
+        winners: Number.isInteger(s.winners) && s.winners >= 0 ? s.winners : 0,
+        se: typeof s.se === 'boolean' ? s.se : base.se,
+        bgm: typeof s.bgm === 'boolean' ? s.bgm : base.bgm,
+        randomVoice: typeof s.randomVoice === 'boolean' ? s.randomVoice : base.randomVoice,
+      }
+    }
   } catch { /* 初回 */ }
   return base
 }
@@ -83,21 +91,17 @@ export default function App() {
   const spin = useCallback(async () => {
     if (busy.current || celebrate !== null) return
     const s = gr.current
-    const seen = new Set(s.drawn)
-    const rest: number[] = []
-    for (let n = 1; n <= 75; n++) if (!seen.has(n)) rest.push(n)
-    if (!rest.length) return
+    const n = drawNext(s.drawn)
+    if (n === undefined) return
+    const rest = remaining(s.drawn)
     busy.current = true
+    try {
     setBoardOpen(false)
     sound.ensure()
     if (s.bgm) sound.startBgm()
     sound.stopVoice()
 
-    const n = rest[(Math.random() * rest.length) | 0]
-    const pick = (avoid: boolean) => {
-      const x = rest[(Math.random() * rest.length) | 0]
-      return avoid && rest.length > 1 && x === n ? rest.find((y) => y !== n)! : x
-    }
+    const pick = (avoid: boolean) => decoy(rest, n, avoid)
     sound.preload([`num-${n}`]) // 回っているあいだに声を読み込んでおく
 
     // STOP が押されるまで回り続ける。そのあいだは音楽に合わせて「ビンゴ、ビンゴー」の掛け声
@@ -148,11 +152,16 @@ export default function App() {
     sound.impact()
     sound.endSpinMusic()
     burst('confetti', 70)
-    setG((p) => ({ ...p, drawn: [...p.drawn, n] }))
+    // 回っている間に「1つ戻す」などで状態が変わっていても、同じ数字は2回入れない
+    setG((p) => (p.drawn.includes(n) ? p : { ...p, drawn: [...p.drawn, n] }))
     setTimeout(() => void sound.voice([`num-${n}`]), 450)
     await sleep(900)
     setPhase('idle')
-    busy.current = false
+    } finally {
+      // 途中で失敗しても、二度と回せなくなることがないようにする
+      freeSpin.current = false
+      busy.current = false
+    }
   }, [celebrate, setG])
 
   const stop = useCallback(() => {
@@ -221,7 +230,7 @@ export default function App() {
   }, [spin, stop])
 
   const spinning = phase === 'spin' || phase === 'tense'
-  const done = g.drawn.length >= 75
+  const done = g.drawn.length >= TOTAL
   const L = shown ? letterOf(shown) : null
   const recent = g.drawn.slice(-8).reverse()
   const css = (v: Record<string, string | number>) => v as React.CSSProperties
