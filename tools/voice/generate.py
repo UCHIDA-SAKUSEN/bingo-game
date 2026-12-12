@@ -114,6 +114,41 @@ def clips() -> list[Clip]:
     return c
 
 
+def steady(q) -> None:
+    """息が抜けて途切れないようにする。
+
+    - 無声化される母音(「いち」の「ち」、「です」の「す」など。大文字の母音)を、声を出して読ませる
+    - 句の終わりで音程が下がりすぎると、かすれて弱くなるので、低くなりすぎないようにする
+    - 伸ばす音のつなぎ目で声が切れないよう、同じ母音が続くところは1つの長い音にする
+    """
+    # 「オー」のような伸ばす音は「オ」「オ」の2音になり、つなぎ目で声が切れて聞こえるので、1つの長い音にまとめる
+    for ap in q.accent_phrases:
+        merged = []
+        for m in ap.moras:
+            p = merged[-1] if merged else None
+            if p is not None and m.consonant is None and m.vowel.lower() == p.vowel.lower() and m.vowel.lower() in "aiueo":
+                p.vowel_length += m.vowel_length
+                p.pitch = max(p.pitch, m.pitch)
+                continue
+            merged.append(m)
+        if len(merged) != len(ap.moras):
+            ap.moras = merged
+            ap.accent = min(ap.accent, len(merged))
+    moras = [m for ap in q.accent_phrases for m in ap.moras]
+    voiced = [m.pitch for m in moras if m.pitch > 0]
+    if not voiced:
+        return
+    floor = sum(voiced) / len(voiced) - 0.12
+    prev = voiced[0]
+    for m in moras:
+        if m.vowel in ("A", "I", "U", "E", "O"):
+            m.vowel = m.vowel.lower()
+        if m.pitch <= 0:
+            m.pitch = prev
+        m.pitch = max(m.pitch, floor)
+        prev = m.pitch
+
+
 def fit_to_beat(q, bpm: float) -> None:
     """1音(モーラ)ずつ CHANT_RHYTHM の長さにそろえ、全体をちょうど CHANT_BARS 小節にする。"""
     eighth = 60 / bpm / 2
@@ -193,6 +228,8 @@ def main() -> None:
             q.post_phoneme_length = clip.tail
             if clip.beat_bpm:
                 fit_to_beat(q, clip.beat_bpm)
+            elif clip.fmt == "mp3":
+                steady(q)
             if clip.no_pause:
                 for ap in q.accent_phrases:
                     ap.pause_mora = None
@@ -216,7 +253,9 @@ def main() -> None:
             wav.write_bytes(data)
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav),
-                 "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "64k", str(OUT / f"{clip.name}.mp3")],
+                 # 弱いところ(語尾や「オー」)が埋もれないよう軽く圧縮し、どの音声も同じくらいの大きさにそろえる
+                 "-af", "acompressor=threshold=-24dB:ratio=3:attack=5:release=120,loudnorm=I=-16:TP=-1.5:LRA=7",
+                 "-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "64k", str(OUT / f"{clip.name}.mp3")],
                 check=True,
             )
             print(f"\r{i}/{len(all_clips)} {clip.name}      ", end="", flush=True)

@@ -38,6 +38,8 @@ export default function App() {
   const [celebrate, setCelebrate] = useState<number | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const [reading, setReading] = useState(false)
+  const [settings, setSettings] = useState(false)
+  const [boardOpen, setBoardOpen] = useState(false)
 
   useEffect(() => { sound.setSe(g.se) }, [g.se])
   // 掛け声と司会ボタンの声はすぐ鳴らせるよう先に取得しておく
@@ -56,6 +58,7 @@ export default function App() {
     for (let n = 1; n <= 75; n++) if (!seen.has(n)) rest.push(n)
     if (!rest.length) return
     busy.current = true
+    setBoardOpen(false)
     sound.ensure()
     if (s.bgm) sound.startBgm()
     sound.stopVoice()
@@ -160,8 +163,12 @@ export default function App() {
   // スペースキーでスタート、Escでお祝いを閉じる
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCelebrate(null)
-      if (e.code !== 'Space') return
+      if (e.key === 'Escape') {
+        setCelebrate(null)
+        setSettings(false)
+        setBoardOpen(false)
+      }
+      if (e.code !== 'Space' || document.querySelector('[aria-modal="true"]')) return
       if ((e.target as HTMLElement).closest?.('button,input,select,textarea')) return
       e.preventDefault()
       if (freeSpin.current) stop()
@@ -183,10 +190,15 @@ export default function App() {
         <h1 className="sign" aria-label="BINGO">
           {COLS.map((c, i) => <span key={c} className={`L-${c}`} style={css({ '--i': i })} aria-hidden>{c}</span>)}
         </h1>
-        <dl className="score">
-          <div><dt>出た数字</dt><dd>{g.drawn.length}<small>/75</small></dd></div>
-          <div><dt>ビンゴ</dt><dd key={g.winners} className="bump">{g.winners}<small>人</small></dd></div>
-        </dl>
+        <div className="marquee-right">
+          <dl className="score">
+            <div><dt>出た数字</dt><dd>{g.drawn.length}<small>/75</small></dd></div>
+            <div><dt>ビンゴ</dt><dd key={g.winners} className="bump">{g.winners}<small>人</small></dd></div>
+          </dl>
+          <button className="gear" aria-label="設定" aria-haspopup="dialog" onClick={() => setSettings(true)}>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5a.5.5 0 0 0 .6.2l2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.4l.4-2.7a7.3 7.3 0 0 0 1.7-1l2.5 1a.5.5 0 0 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+          </button>
+        </div>
       </header>
 
       <main>
@@ -210,7 +222,7 @@ export default function App() {
           {phase === 'reveal' && <div className="shock" key={`s${revealId}`} aria-hidden />}
           <div className="flash" key={`f${revealId}`} aria-hidden />
           {/* 最近の数字: 決まったボールがレールに転がってくる */}
-          <ol className="rail" aria-label="最近の数字">
+          <ol className="rail" aria-label="最近の数字" onClick={() => g.drawn.length && setBoardOpen(true)}>
             {recent.length
               ? recent.map((n) => <li key={n} className={`mini L-${letterOf(n)}`} aria-label={`${letterOf(n)}の${n}`}><b>{letterOf(n)}</b>{n}</li>)
               : <li className="hint">START を押して、最初の数字を出しましょう</li>}
@@ -228,30 +240,61 @@ export default function App() {
           </button>
           <button className="bingo-btn" onClick={callBingo}>ビンゴ!</button>
           <div className="tools">
+            <button className="show-board" aria-haspopup="dialog" onClick={() => setBoardOpen(true)} disabled={spinning}>出た数字を見る</button>
             <button onClick={undo} disabled={spinning || !g.drawn.length}>1つ戻す</button>
-            <button className={g.se ? 'on' : ''} aria-pressed={g.se} onClick={() => setG((p) => ({ ...p, se: !p.se }))}>効果音</button>
-            <button className={g.bgm ? 'on' : ''} aria-pressed={g.bgm} onClick={() => { const on = !g.bgm; setG((p) => ({ ...p, bgm: on })); sound.setBgm(on) }}>BGM</button>
             {confirmReset
               ? <button className="danger" onClick={reset}>本当にリセット</button>
               : <button onClick={() => (g.drawn.length ? setConfirmReset(true) : reset())} disabled={spinning}>最初から</button>}
           </div>
         </div>
 
-        <section className="panel" aria-labelledby="board-title">
-          <div className="panel-head">
-            <h2 id="board-title">出た数字</h2>
-            <button className={reading ? 'on' : ''} aria-pressed={reading} onClick={readAll} disabled={!g.drawn.length || !g.se}>
-              {reading ? '読み上げを止める' : '出た数字を読み上げ'}
-            </button>
-          </div>
-          <Board drawn={g.drawn} />
-        </section>
       </main>
 
       <footer className="credit">音声: VOICEVOX:ずんだもん、VOICEVOX:四国めたん、VOICEVOX:玄野武宏、VOICEVOX:剣崎雌雄</footer>
 
       {/* 決まる直前に周りを暗くする影 */}
       <div className="vignette" aria-hidden />
+
+      {/* 出た数字の掲示板: 下から浮き上がる */}
+      {boardOpen && (
+        <div className="float-back" onClick={() => setBoardOpen(false)}>
+          <section className="float" role="dialog" aria-modal="true" aria-labelledby="board-title" onClick={(e) => e.stopPropagation()}>
+            <div className="float-head">
+              <h2 id="board-title">出た数字<small>{g.drawn.length}個</small></h2>
+              <div className="float-actions">
+                <button className={reading ? 'on' : ''} aria-pressed={reading} onClick={readAll} disabled={!g.drawn.length || !g.se}>
+                  {reading ? '読み上げを止める' : '出た数字を読み上げ'}
+                </button>
+                <button className="close" aria-label="出た数字を閉じる" autoFocus onClick={() => setBoardOpen(false)}>✕</button>
+              </div>
+            </div>
+            <Board drawn={g.drawn} />
+          </section>
+        </div>
+      )}
+
+      {settings && (
+        <div className="sheet-back" onClick={() => setSettings(false)}>
+          <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head">
+              <h2 id="settings-title">設定</h2>
+              <button className="close" aria-label="設定を閉じる" autoFocus onClick={() => setSettings(false)}>✕</button>
+            </div>
+            <ul className="opts">
+              <li>
+                <div><b>効果音</b><span>抽選や決定の音、数字の読み上げ、掛け声</span></div>
+                <button className="switch" role="switch" aria-checked={g.se} aria-label="効果音"
+                  onClick={() => setG((p) => ({ ...p, se: !p.se }))}><i /></button>
+              </li>
+              <li>
+                <div><b>BGM</b><span>待っている間に流れる音楽。回っている間の音楽はオフでも流れます</span></div>
+                <button className="switch" role="switch" aria-checked={g.bgm} aria-label="BGM"
+                  onClick={() => { const on = !g.bgm; setG((p) => ({ ...p, bgm: on })); sound.setBgm(on) }}><i /></button>
+              </li>
+            </ul>
+          </section>
+        </div>
+      )}
 
       {celebrate !== null && (
         <div className="jackpot" role="dialog" aria-modal="true" aria-label={`${celebrate}人目のビンゴ`} onClick={() => setCelebrate(null)}>
