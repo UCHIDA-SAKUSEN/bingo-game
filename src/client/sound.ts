@@ -276,8 +276,11 @@ class Sound {
   /** 音声ファイルを順につなげて再生する。新しい再生は前の再生を止める */
   private cueTimers: number[] = []
 
-  /** 声を順につなげて再生する。onEach は、それぞれの音声が鳴り始めたときに何番目かを知らせる */
-  async voice(names: string[], onDone?: () => void, onEach?: (i: number) => void) {
+  /**
+   * 声を順につなげて再生する。onEach は、それぞれの音声が鳴り始めたときに何番目かを知らせる。
+   * gaps[i] は i 番目の音声のあとに空ける時間(秒)
+   */
+  async voice(names: string[], onDone?: () => void, onEach?: (i: number) => void, gaps?: number[]) {
     this.stopVoice()
     const ctx = this.ensure()
     if (!ctx || !this.seOn || !names.length) {
@@ -308,7 +311,7 @@ class Sound {
       src.connect(this.voiceGain)
       src.start(at)
       if (onEach) this.cueTimers.push(window.setTimeout(() => onEach(index[i]), Math.max(0, (at - ctx.currentTime) * 1000)))
-      at += buf.duration
+      at += buf.duration + (gaps?.[index[i]] ?? 0)
       if (i === list.length - 1) {
         src.onended = () => {
           if (token === this.voiceToken) this.finishVoice()

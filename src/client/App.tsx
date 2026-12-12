@@ -4,14 +4,14 @@ import { CHANT_CLIP, sound } from './sound'
 import { burst } from './fx'
 import Board from './components/Board'
 
-type Saved = { drawn: number[]; winners: number; se: boolean; bgm: boolean }
+type Saved = { drawn: number[]; winners: number; se: boolean; bgm: boolean; randomVoice: boolean }
 type Phase = 'idle' | 'spin' | 'tense' | 'reveal'
 
 const KEY = 'bingo-caller-v1'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function load(): Saved {
-  const base: Saved = { drawn: [], winners: 0, se: true, bgm: true }
+  const base: Saved = { drawn: [], winners: 0, se: true, bgm: true, randomVoice: false }
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '')
     if (s && Array.isArray(s.drawn)) return { ...base, ...s }
@@ -182,8 +182,8 @@ export default function App() {
     }
     sound.ensure()
     setReading(true)
-    // 読み上げるたびに声をランダムに選ぶ
-    const voice = READOUT_VOICES[(Math.random() * READOUT_VOICES.length) | 0]
+    // ふだんはずんだもん。設定でランダムにすると、読み上げるたびに声を選ぶ
+    const voice = gr.current.randomVoice ? READOUT_VOICES[(Math.random() * READOUT_VOICES.length) | 0] : READOUT_VOICES[0]
     const list = readoutClips(gr.current.drawn, voice)
     setNow(null)
     void sound.voice(
@@ -193,6 +193,7 @@ export default function App() {
         setNow(null)
       },
       (i) => setNow(list[i].item),
+      list.map((x) => x.gap ?? 0),
     )
   }
   const reset = () => {
@@ -347,6 +348,11 @@ export default function App() {
                 <div><b>BGM</b><span>待っている間に流れる音楽。回っている間の音楽はオフでも流れます</span></div>
                 <button className="switch" role="switch" aria-checked={g.bgm} aria-label="BGM"
                   onClick={() => { const on = !g.bgm; setG((p) => ({ ...p, bgm: on })); sound.setBgm(on) }}><i /></button>
+              </li>
+              <li>
+                <div><b>読み上げの声をランダムにする</b><span>オフのときはずんだもん。オンにすると、出た数字を読み上げるたびに4人の中から声が変わります</span></div>
+                <button className="switch" role="switch" aria-checked={g.randomVoice} aria-label="読み上げの声をランダムにする"
+                  onClick={() => setG((p) => ({ ...p, randomVoice: !p.randomVoice }))}><i /></button>
               </li>
             </ul>
           </section>

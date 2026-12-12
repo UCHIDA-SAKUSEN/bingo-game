@@ -42,6 +42,8 @@ CHORUS = [
 ]
 
 # 出た数字のまとめ読みの声。src/client/game.ts の READOUT_VOICES とそろえること
+# まとめ読みの話す速さ(1.0 が標準)。聞き取りやすいよう少しゆっくりにする
+READ_SPEED = 0.85
 READOUT_VOICES = {"": ZUNDAMON, "metan/": METAN, "kurono/": KURONO, "kenzaki/": KENZAKI}
 
 LETTERS = {"B": "ビー", "I": "アイ", "N": "エヌ", "G": "ジー", "O": "オー"}
@@ -110,12 +112,12 @@ def clips() -> list[Clip]:
     # 読み上げるたびに声をランダムに選ぶので、READOUT_VOICES の4人ぶん作る(ずんだもんは接頭辞なし)
     for prefix, spk in READOUT_VOICES.items():
         for n in range(1, 76):
-            c.append(Clip(f"{prefix}total-{n}", f"出た数字は、全部で{n}個です", tail=0.25, speaker=spk))
+            c.append(Clip(f"{prefix}total-{n}", f"出た数字は、全部で{n}個です", tail=0.35, speed=READ_SPEED, speaker=spk))
         for letter, kana in LETTERS.items():
-            c.append(Clip(f"{prefix}col-{letter}", kana, pitch=0.03, tail=0.15, speaker=spk))
+            c.append(Clip(f"{prefix}col-{letter}", f"{kana}の列", pitch=0.03, tail=0.25, speed=READ_SPEED, speaker=spk))
         for n in range(1, 76):
-            c.append(Clip(f"{prefix}n-{n}", str(n), tail=0.12, speaker=spk))
-        c.append(Clip(f"{prefix}end", "以上です", speaker=spk))
+            c.append(Clip(f"{prefix}n-{n}", str(n), tail=0.22, speed=READ_SPEED, speaker=spk))
+        c.append(Clip(f"{prefix}end", "以上です", speed=READ_SPEED, speaker=spk))
     return c
 
 

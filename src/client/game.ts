@@ -37,15 +37,18 @@ export type ReadItem =
  * 出た数字のまとめ読み。「全部で12個です」「ビー」「3」「12」…「以上です」の順に、
  * 再生する音声(voice: 声の接頭辞)と、そのとき画面に出すものを返す
  */
-export function readoutClips(drawn: number[], voice = ''): { clip: string; item: ReadItem }[] {
+/** まとめ読みで、数字を読んだあとに空ける時間(秒)。数字の区切りを聞き取りやすくする */
+export const READOUT_NUM_GAP = 0.3
+
+export function readoutClips(drawn: number[], voice = ''): { clip: string; item: ReadItem; gap?: number }[] {
   if (!drawn.length) return []
   const sorted = [...drawn].sort((a, b) => a - b)
-  const out: { clip: string; item: ReadItem }[] = [{ clip: `${voice}total-${drawn.length}`, item: { kind: 'total', count: drawn.length } }]
+  const out: { clip: string; item: ReadItem; gap?: number }[] = [{ clip: `${voice}total-${drawn.length}`, item: { kind: 'total', count: drawn.length } }]
   for (const L of COLS) {
     const nums = sorted.filter((n) => letterOf(n) === L)
     if (!nums.length) continue
     out.push({ clip: `${voice}col-${L}`, item: { kind: 'col', letter: L } })
-    for (const n of nums) out.push({ clip: `${voice}n-${n}`, item: { kind: 'num', n } })
+    for (const n of nums) out.push({ clip: `${voice}n-${n}`, item: { kind: 'num', n }, gap: READOUT_NUM_GAP })
   }
   out.push({ clip: `${voice}end`, item: { kind: 'end' } })
   return out
